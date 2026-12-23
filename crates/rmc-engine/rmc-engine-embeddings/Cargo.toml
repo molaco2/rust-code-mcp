@@ -1,0 +1,36 @@
+[package]
+name    = "rmc-engine-embeddings"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+cuda = ["dep:candle-core", "fastembed/qwen3", "fastembed/cuda"]
+
+[dependencies]
+# shared embedding type definitions (profiles, backends, identity, errors)
+rmc-engine-embedding-types = { workspace = true }
+
+# chunk types for embed_chunks / EmbeddingPipeline
+rmc-engine-chunker = { workspace = true }
+
+# local embedding runtimes
+fastembed = { workspace = true, features = [
+  "hf-hub-native-tls",
+  "ort-load-dynamic",
+] }
+hf-hub      = { workspace = true }
+tokenizers  = { workspace = true }
+candle-core = { workspace = true, optional = true }
+
+# OpenRouter remote backend
+reqwest    = { workspace = true }
+serde      = { workspace = true }
+serde_json = { workspace = true }
+
+# async runtime / streams
+tokio   = { workspace = true }
+futures = { workspace = true }
+
+tracing = { workspace = true }

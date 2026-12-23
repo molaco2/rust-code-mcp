@@ -1,0 +1,24 @@
+[package]
+name = "rmc-tools-discover-model"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+rmc-tools-common = { workspace = true }
+rmc-tools-params-request = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-query = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-runtime = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+rmcp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+rmc-engine-embeddings = { workspace = true }
+rmc-graph-similarity = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+rmc-tools-test-support = { workspace = true, features = ["role-fixture"] }

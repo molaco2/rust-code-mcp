@@ -1,0 +1,38 @@
+[package]
+name = "rmc-cli"
+version = "0.1.0"
+autotests = false
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+description = "Human-first clap CLI client for rust-code-mcp"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "rmc"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.5", default-features = false, features = [
+    "color",
+    "derive",
+    "env",
+    "error-context",
+    "help",
+    "std",
+    "suggestions",
+    "usage",
+    "wrap_help",
+] }
+clap_complete = "4.5"
+rmcp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shlex = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "process", "time"] }
+
+[dev-dependencies]
+tempfile = "3"

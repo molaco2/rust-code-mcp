@@ -1,0 +1,28 @@
+[package]
+name = "rmc-graph-similarity-retrieval"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+rmc-graph-similarity-embeddings = { workspace = true }
+rmc-engine-embeddings = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-graph-query = { workspace = true }
+rmc-graph-codemap = { workspace = true }
+rmc-graph-roles = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+rayon = { workspace = true }
+# Reads the stored expansion source of a member to find built-in derive headers.
+syn = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+rmc-graph-store = { workspace = true, features = ["test-support"] }
+# `test-support`: `WorkspaceFixture` plans and publishes a real Cargo workspace (role tests).
+rmc-graph-build = { workspace = true, features = ["test-support"] }
+serde_json = { workspace = true }

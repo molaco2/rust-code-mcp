@@ -1,0 +1,38 @@
+[package]
+name    = "rmc-graph-codemap"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+# In-workspace pure data model (ids, graph types)
+rmc-graph-model = { workspace = true }
+
+# In-workspace storage layer (OpenedSnapshot, GraphReadTxn, source-walk filter)
+rmc-graph-store = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+
+# In-workspace zero-RA query layer (ModuleTreeNode DTO, SnapshotModulesExt)
+rmc-graph-query = { workspace = true }
+
+# In-workspace compilation/role deduplication (RoleMap)
+rmc-graph-roles = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+
+# Error handling
+anyhow = { workspace = true }
+
+# Directory traversal (newest_source_mtime)
+
+[dev-dependencies]
+bincode = { workspace = true }
+serde_json = { workspace = true }
+tempfile = "3"
+# #[tokio::test] for the async build_codemap tests
+tokio = { workspace = true }
+# build_and_persist for the synthetic-workspace fixture (heavyweight RA load,
+# but dev-only — keeps the normal dep tree zero-RA / engine-free).
+rmc-graph-build = { workspace = true }
+rmc-graph-store = { workspace = true, features = ["test-support"] }

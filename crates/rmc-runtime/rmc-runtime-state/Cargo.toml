@@ -1,0 +1,45 @@
+[package]
+name = "rmc-runtime-state"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+# Edit planning, apply, and workspace recovery.
+rust-edit = ["dep:rmc-edit-driver", "rmc-edit-driver/engine", "rmc-runtime-edit-sessions/rust-edit"]
+process-test-support = ["rmc-runtime-edit-sessions/process-test-support", "rmc-graph-build/process-test-support", "rmc-graph-store/test-support"]
+
+[dependencies]
+rmc-runtime-context = { workspace = true }
+rmc-runtime-edit-sessions = { workspace = true }
+rmc-runtime-search = { workspace = true }
+rmc-config = { workspace = true }
+rmc-edit-driver = { workspace = true, optional = true }
+rmc-graph-build = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-indexing = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+schemars = { workspace = true }
+sha2 = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
+
+[dev-dependencies]
+tempfile = "3"
+rmc-runtime-context = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+rmc-graph-build = { workspace = true, features = ["process-test-support"] }
+rmc-graph-store = { workspace = true, features = ["test-support"] }
+rmc-runtime-edit-sessions = { workspace = true, features = ["test-support"] }
+rmc-runtime-search = { workspace = true, features = ["test-support"] }
+rmc-edit-driver = { workspace = true, features = ["engine", "test-support"] }
+
+[[test]]
+name = "shared_recovery_lease"
+path = "tests/shared_recovery_lease.rs"
+required-features = ["rust-edit"]

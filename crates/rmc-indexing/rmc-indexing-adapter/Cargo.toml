@@ -1,0 +1,15 @@
+[package]
+name    = "rmc-indexing-adapter"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+
+[dependencies]
+rmc-indexing-bm25 = { workspace = true }
+rmc-indexing-sources = { workspace = true }
+
+[lib]
+name = "rmc_indexing"

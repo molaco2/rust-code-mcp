@@ -1,0 +1,124 @@
+{
+  "test_queries": [
+    {
+      "query": "create unified indexer for code search",
+      "relevant_chunks": ["UnifiedIndexer", "for_bm25", "for_bm25_with_backend"],
+      "language": "Rust",
+      "category": "initialization"
+    },
+    {
+      "query": "index rust files to search engines",
+      "relevant_chunks": ["index_file", "index_directory", "IndexFileResult"],
+      "language": "Rust",
+      "category": "indexing"
+    },
+    {
+      "query": "parse rust source code with tree-sitter",
+      "relevant_chunks": ["RustParser", "parse_source", "parse_rust_file"],
+      "language": "Rust",
+      "category": "parsing"
+    },
+    {
+      "query": "chunk code into semantic pieces",
+      "relevant_chunks": ["Chunker", "chunk_file", "CodeChunk"],
+      "language": "Rust",
+      "category": "chunking"
+    },
+    {
+      "query": "generate embeddings for code chunks",
+      "relevant_chunks": ["EmbeddingGenerator", "embed_documents", "embed_chunks"],
+      "language": "Rust",
+      "category": "embeddings"
+    },
+    {
+      "query": "BM25 keyword search",
+      "relevant_chunks": ["Bm25Search", "search", "index_chunks"],
+      "language": "Rust",
+      "category": "keyword search"
+    },
+    {
+      "query": "batch indexing mode for faster processing",
+      "relevant_chunks": ["index_directory_parallel", "UnifiedIndexer", "IndexStats"],
+      "language": "Rust",
+      "category": "performance"
+    },
+    {
+      "query": "detect secrets in code files",
+      "relevant_chunks": ["SecretsScanner", "scan", "should_exclude"],
+      "language": "Rust",
+      "category": "security"
+    },
+    {
+      "query": "filter sensitive files from indexing",
+      "relevant_chunks": ["SensitiveFileFilter", "should_index", "excluded_patterns"],
+      "language": "Rust",
+      "category": "security"
+    },
+    {
+      "query": "check if file content has changed",
+      "relevant_chunks": ["MetadataCache", "has_changed", "FileMetadata"],
+      "language": "Rust",
+      "category": "caching"
+    },
+    {
+      "query": "extract symbols from rust code",
+      "relevant_chunks": ["Symbol", "parse_source", "symbols"],
+      "language": "Rust",
+      "category": "parsing"
+    },
+    {
+      "query": "build call graph for functions",
+      "relevant_chunks": ["CallGraph", "get_callees", "outgoing_calls"],
+      "language": "Rust",
+      "category": "analysis"
+    },
+    {
+      "query": "enrich code chunks with context",
+      "relevant_chunks": ["format_for_embedding", "ChunkContext", "CodeChunk"],
+      "language": "Rust",
+      "category": "context enrichment"
+    },
+    {
+      "query": "create MCP server for code search",
+      "relevant_chunks": ["SearchTool", "search"],
+      "language": "Rust",
+      "category": "mcp"
+    },
+    {
+      "query": "handle MCP tool requests",
+      "relevant_chunks": ["SearchTool", "CallToolResult"],
+      "language": "Rust",
+      "category": "mcp"
+    },
+    {
+      "query": "extract module path from file path",
+      "relevant_chunks": ["extract_module_path", "module_path", "ChunkContext"],
+      "language": "Rust",
+      "category": "utilities"
+    },
+    {
+      "query": "build a BM25 search from an existing tantivy index",
+      "relevant_chunks": ["Bm25Search", "from_index", "TantivyAdapter"],
+      "language": "Rust",
+      "category": "indexing"
+    },
+    {
+      "query": "add a code chunk document to the tantivy index",
+      "relevant_chunks": ["index_chunk", "index_chunks", "ChunkSchema"],
+      "language": "Rust",
+      "category": "indexing"
+    },
+    {
+      "query": "configure memory budget for indexing",
+      "relevant_chunks": ["for_codebase_size", "memory_budget_mb", "num_threads"],
+      "language": "Rust",
+      "category": "configuration"
+    },
+    {
+      "query": "walk directory tree to find rust files",
+      "relevant_chunks": ["index_directory", "index_directory_parallel", "rust_files"],
+      "language": "Rust",
+      "category": "file system"
+    }
+  ]
+}

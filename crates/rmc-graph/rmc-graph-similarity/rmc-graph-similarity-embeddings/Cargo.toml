@@ -1,0 +1,17 @@
+[package]
+name = "rmc-graph-similarity-embeddings"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+rmc-engine-embeddings = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+anyhow = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+rmc-graph-store = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true }

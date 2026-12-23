@@ -1,0 +1,9 @@
+[package]
+name    = "rmc-engine-chunker"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+serde      = { workspace = true }
+uuid       = { workspace = true }

@@ -1,0 +1,21 @@
+[package]
+name = "rmc-runtime-server"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+
+[dependencies]
+rmc-runtime-context = { workspace = true }
+rmc-runtime-search = { workspace = true }
+rmc-runtime-state = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+serde = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

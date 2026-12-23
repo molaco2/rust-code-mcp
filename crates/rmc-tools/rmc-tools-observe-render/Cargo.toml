@@ -1,0 +1,24 @@
+[package]
+name = "rmc-tools-observe-render"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+test-support = []
+
+[dependencies]
+rmc-tools-common = { workspace = true }
+rmc-tools-params-request = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-graph-query = { workspace = true }
+rmc-graph-view = { workspace = true }
+rmcp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+
+[dev-dependencies]
+rmc-tools-test-support = { workspace = true, features = ["role-fixture"] }

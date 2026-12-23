@@ -1,0 +1,31 @@
+[package]
+name = "rmc-tools-codemap"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+
+[dependencies]
+rmc-tools-common = { workspace = true }
+rmc-tools-params-request = { workspace = true }
+rmc-runtime = { workspace = true }
+rmc-engine-embeddings = { workspace = true }
+rmc-engine-search = { workspace = true }
+rmc-indexing = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-codemap = { workspace = true }
+rmc-graph-roles = { workspace = true }
+rmc-graph-similarity = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+rmcp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+rmc-tools-test-support = { workspace = true }
+rmc-runtime = { workspace = true, features = ["process-test-support"] }
+tokio = { workspace = true }
+tempfile = "3"

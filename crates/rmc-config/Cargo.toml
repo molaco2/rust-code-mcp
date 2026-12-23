@@ -1,0 +1,27 @@
+[package]
+name    = "rmc-config"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+# In-workspace embedding type definitions (EmbeddingProfile)
+rmc-engine-embedding-types = { workspace = true }
+# Reuse the Frontend-owned body-policy schema; application enforcement stays in this crate.
+rmc-workspace-policy = { workspace = true }
+
+# Error handling
+anyhow = { workspace = true }
+
+# Logging
+tracing = { workspace = true }
+
+# Enforcement config (PR-20): serde-derived config structs + TOML parsing for the
+# `<workspace_root>/rmc.toml` `[enforcement]` table.
+serde = { workspace = true }
+toml  = { workspace = true }
+
+[dev-dependencies]
+# Write sample `rmc.toml` files to a scratch dir to exercise `EnforcementConfig::load`.
+tempfile = "3"
+rmc-workspace-fs = { workspace = true }

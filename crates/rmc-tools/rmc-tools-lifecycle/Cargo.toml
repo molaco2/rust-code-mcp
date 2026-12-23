@@ -1,0 +1,48 @@
+[package]
+name = "rmc-tools-lifecycle"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+# The opt-in simulate (edit planning, dry-check, delete_cascade) and act (apply, recover) handlers.
+rust-edit = ["dep:rmc-edit-driver", "rmc-edit-driver/engine", "rmc-edit-driver/schema", "rmc-runtime/rust-edit"]
+test-support = []
+
+[dependencies]
+rmc-tools-common = { workspace = true }
+rmc-tools-params-request = { workspace = true }
+rmc-tools-workspace = { workspace = true }
+rmc-runtime = { workspace = true }
+rmc-engine-embeddings = { workspace = true }
+rmc-edit-driver = { workspace = true, optional = true }
+rmc-indexing = { workspace = true }
+rmc-graph-build = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-similarity = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+rmcp = { workspace = true }
+schemars = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+rmc-tools-test-support = { workspace = true }
+rmc-graph-store = { workspace = true, features = ["test-support"] }
+rmc-graph-build = { workspace = true, features = ["test-support"] }
+rmc-runtime = { workspace = true, features = ["process-test-support"] }
+tempfile = "3"
+
+[[test]]
+name = "graph_build_lease"
+path = "tests/graph_build_lease.rs"
+
+[[test]]
+name = "native_index_no_process"
+path = "tests/native_index_no_process.rs"

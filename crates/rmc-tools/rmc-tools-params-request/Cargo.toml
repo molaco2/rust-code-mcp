@@ -1,0 +1,13 @@
+[package]
+name = "rmc-tools-params-request"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+rmc-tools-params-core = { workspace = true }
+rmc-graph-query = { workspace = true }
+rmcp = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

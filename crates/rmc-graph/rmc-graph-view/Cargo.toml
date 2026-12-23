@@ -1,0 +1,26 @@
+[package]
+name    = "rmc-graph-view"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+rmc-graph-model = { workspace = true }
+rmc-graph-query = { workspace = true }
+rmc-graph-roles = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+
+anyhow      = { workspace = true }
+proc-macro2 = { workspace = true }
+serde       = { workspace = true }
+serde_bytes = { workspace = true }
+sha2        = { workspace = true }
+syn         = { workspace = true }
+thiserror   = { workspace = true }
+
+[dev-dependencies]
+rmc-graph-build = { workspace = true, features = ["test-support"] }
+rmc-graph-store = { workspace = true, features = ["test-support"] }
+serde_json      = { workspace = true }
+tempfile        = "3"

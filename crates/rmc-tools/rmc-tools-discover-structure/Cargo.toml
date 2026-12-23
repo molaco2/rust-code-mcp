@@ -1,0 +1,32 @@
+[package]
+name = "rmc-tools-discover-structure"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+rmc-tools-common = { workspace = true }
+rmc-tools-params-request = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-query = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-runtime = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+rmcp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+rmc-tools-discover-model = { workspace = true }
+rmc-tools-discover-navigation = { workspace = true }
+rmc-tools-workspace = { workspace = true }
+rmc-graph-audits = { workspace = true }
+rmc-graph-roles = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+schemars = { workspace = true }
+tempfile = "3"
+rmc-tools-test-support = { workspace = true, features = ["role-fixture"] }
+# `test-support`: `WorkspaceFixture` plans and publishes a real Cargo workspace.
+rmc-graph-build = { workspace = true, features = ["test-support"] }
+rmc-graph-similarity = { workspace = true }

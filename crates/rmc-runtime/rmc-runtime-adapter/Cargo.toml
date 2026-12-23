@@ -1,0 +1,96 @@
+[package]
+name    = "rmc-runtime-adapter"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+# The edit plan wire types and the edit engine.
+rust-edit = ["rmc-runtime-edit-sessions/rust-edit", "rmc-runtime-state/rust-edit"]
+process-test-support = ["rmc-graph-build/process-test-support", "rmc-graph-store/test-support", "rmc-runtime-context/test-support", "rmc-runtime-edit-sessions/process-test-support", "rmc-runtime-state/process-test-support"]
+
+[dependencies]
+rmc-runtime-context       = { workspace = true }
+rmc-runtime-edit-sessions = { workspace = true }
+rmc-runtime-search        = { workspace = true }
+rmc-runtime-state         = { workspace = true }
+rmc-runtime-server        = { workspace = true }
+rmc-config            = { workspace = true }
+rmc-engine-embeddings = { workspace = true }
+rmc-indexing          = { workspace = true }
+rmc-graph-model       = { workspace = true }
+rmc-graph-store       = { workspace = true }
+rmc-graph-similarity  = { workspace = true }
+rmc-graph-build       = { workspace = true }
+rmc-workspace-fs      = { workspace = true }
+
+schemars    = { workspace = true }
+tokio       = { workspace = true, features = ["sync", "rt"] }
+serde       = { workspace = true }
+serde_json  = { workspace = true }
+sha2        = { workspace = true }
+anyhow      = { workspace = true }
+tracing     = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+bincode = { workspace = true }
+rmc-graph-query = { workspace = true }
+# `macros` + a multi-thread runtime for the `#[tokio::test]` coordinator integration test
+# (`rmc-graph-build` is now a normal dependency, used by the apply-edit rebuild path).
+# `time`: the wall cap of the P10 reader bench (`examples/native_read_bench.rs`).
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+rmc-graph-store = { workspace = true, features = ["test-support"] }
+
+rmc-runtime = { package = "rmc-runtime-adapter", path = ".", features = ["process-test-support"] }
+rmc-graph-build = { workspace = true, features = ["process-test-support"] }
+# P08: `rmc_edit_driver::test_support` apply hooks (after compute before the proof admission; after staging
+# before the final proof check) for the runtime's proof-freshness tests. Test builds only.
+rmc-edit-driver = { workspace = true, features = ["engine", "test-support"] }
+
+[[test]]
+name = "edit_refresh_e2e"
+path = "tests/targets/edit_refresh_e2e.rs"
+required-features = ["rust-edit"]
+
+[[test]]
+name = "native_fact_reads"
+path = "tests/targets/native_fact_reads.rs"
+
+[[test]]
+name = "native_index_no_process"
+path = "tests/targets/native_index_no_process.rs"
+
+[[test]]
+name = "native_no_process"
+path = "tests/targets/native_no_process.rs"
+
+[[test]]
+name = "native_proof_freshness"
+path = "tests/targets/native_proof_freshness.rs"
+required-features = ["rust-edit"]
+
+[[test]]
+name = "native_read_concurrency"
+path = "tests/targets/native_read_concurrency.rs"
+
+[[test]]
+name = "native_unit_inputs_policy"
+path = "tests/targets/native_unit_inputs_policy.rs"
+
+[[test]]
+name = "two_process_edit_lease"
+path = "tests/targets/two_process_edit_lease.rs"
+
+[[test]]
+name = "edit_cli_coexistence"
+path = "tests/targets/edit_cli_coexistence.rs"
+required-features = ["rust-edit"]
+
+[[test]]
+name = "static_plan_release_gate"
+path = "tests/targets/static_plan_release_gate.rs"
+
+[lib]
+name = "rmc_runtime"

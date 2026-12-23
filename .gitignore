@@ -1,0 +1,29 @@
+# Build outputs
+/target
+result
+result-*
+
+# Environment & secrets
+.env
+.env.*
+.mcp.json
+.mcp.toml
+
+# Local caches, docs, plans & tooling
+/.docs/
+/.plans/
+.fastembed_cache/
+/.tantivy_bench/
+/.skeleton/
+/.TRASH/
+.pueue-startup.lock
+pueue.yml
+.DS_Store
+
+# Local agent directories
+.agents/
+.claude/
+.claudeignore
+.codex/
+.coding-agent/
+.grok/

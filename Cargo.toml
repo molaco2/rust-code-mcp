@@ -1,0 +1,153 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/rmc-config",
+  "crates/rmc-engine/*",
+  "crates/rmc-graph/rmc-graph-audits",
+  "crates/rmc-graph/rmc-graph-codemap",
+  "crates/rmc-graph/rmc-graph-roles",
+  "crates/rmc-graph/rmc-graph-similarity/*",
+  "crates/rmc-graph/rmc-graph-view",
+  "crates/rmc-indexing/*",
+  "crates/rmc-runtime/*",
+  "crates/rmc-server",
+  "crates/rmc-tools/*",
+  "bin/rust-code-mcp",
+  "bin/rmc-cli",
+]
+default-members = ["bin/rust-code-mcp"]
+
+[workspace.package]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/molaco2/rust-code-mcp"
+
+[workspace.dependencies]
+# First-party MCP workspace crates. Adapter package names end in -adapter;
+# dependency aliases keep existing Rust import names.
+rmc-config = { path = "crates/rmc-config" }
+rmc-engine-chunker = { path = "crates/rmc-engine/rmc-engine-chunker" }
+rmc-engine-embedding-types = { path = "crates/rmc-engine/rmc-engine-embedding-types" }
+rmc-engine-embeddings = { path = "crates/rmc-engine/rmc-engine-embeddings" }
+rmc-engine-search = { path = "crates/rmc-engine/rmc-engine-search" }
+rmc-graph-audits = { path = "crates/rmc-graph/rmc-graph-audits" }
+rmc-graph-codemap = { path = "crates/rmc-graph/rmc-graph-codemap" }
+rmc-graph-roles = { path = "crates/rmc-graph/rmc-graph-roles" }
+rmc-graph-similarity = { package = "rmc-graph-similarity-adapter", path = "crates/rmc-graph/rmc-graph-similarity/rmc-graph-similarity-adapter" }
+rmc-graph-similarity-embeddings = { path = "crates/rmc-graph/rmc-graph-similarity/rmc-graph-similarity-embeddings" }
+rmc-graph-similarity-retrieval = { path = "crates/rmc-graph/rmc-graph-similarity/rmc-graph-similarity-retrieval" }
+rmc-graph-view = { path = "crates/rmc-graph/rmc-graph-view" }
+rmc-indexing = { package = "rmc-indexing-adapter", path = "crates/rmc-indexing/rmc-indexing-adapter" }
+rmc-indexing-bm25 = { path = "crates/rmc-indexing/rmc-indexing-bm25" }
+rmc-indexing-sources = { path = "crates/rmc-indexing/rmc-indexing-sources" }
+rmc-runtime = { package = "rmc-runtime-adapter", path = "crates/rmc-runtime/rmc-runtime-adapter" }
+rmc-runtime-context = { path = "crates/rmc-runtime/rmc-runtime-context" }
+rmc-runtime-edit-sessions = { path = "crates/rmc-runtime/rmc-runtime-edit-sessions" }
+rmc-runtime-search = { path = "crates/rmc-runtime/rmc-runtime-search" }
+rmc-runtime-server = { path = "crates/rmc-runtime/rmc-runtime-server" }
+rmc-runtime-state = { path = "crates/rmc-runtime/rmc-runtime-state" }
+rmc-server = { path = "crates/rmc-server" }
+rmc-tools-codemap = { path = "crates/rmc-tools/rmc-tools-codemap" }
+rmc-tools-common = { path = "crates/rmc-tools/rmc-tools-common" }
+rmc-tools-discover = { path = "crates/rmc-tools/rmc-tools-discover" }
+rmc-tools-discover-content = { path = "crates/rmc-tools/rmc-tools-discover-content" }
+rmc-tools-discover-model = { path = "crates/rmc-tools/rmc-tools-discover-model" }
+rmc-tools-discover-navigation = { path = "crates/rmc-tools/rmc-tools-discover-navigation" }
+rmc-tools-discover-similarity = { path = "crates/rmc-tools/rmc-tools-discover-similarity" }
+rmc-tools-discover-structure = { path = "crates/rmc-tools/rmc-tools-discover-structure" }
+rmc-tools-lifecycle = { path = "crates/rmc-tools/rmc-tools-lifecycle" }
+rmc-tools-observe = { path = "crates/rmc-tools/rmc-tools-observe" }
+rmc-tools-observe-render = { path = "crates/rmc-tools/rmc-tools-observe-render" }
+rmc-tools-params-core = { path = "crates/rmc-tools/rmc-tools-params-core" }
+rmc-tools-params-request = { path = "crates/rmc-tools/rmc-tools-params-request" }
+rmc-tools-test-support = { path = "crates/rmc-tools/rmc-tools-test-support" }
+rmc-tools-workspace = { path = "crates/rmc-tools/rmc-tools-workspace" }
+
+# Frontend sibling crates (public facade & leaf boundaries only).
+rmc-engine-parser = { path = "../rust-frontend/crates/rmc-engine-parser" }
+rmc-graph-build = { package = "rmc-graph-build-adapter", path = "../rust-frontend/crates/rmc-graph/rmc-graph-build/rmc-graph-build-adapter" }
+rmc-graph-model = { package = "rmc-graph-model-adapter", path = "../rust-frontend/crates/rmc-graph/rmc-graph-model/rmc-graph-model-adapter" }
+rmc-graph-query = { package = "rmc-graph-query-adapter", path = "../rust-frontend/crates/rmc-graph/rmc-graph-query/rmc-graph-query-adapter" }
+rmc-graph-store = { package = "rmc-graph-store-adapter", path = "../rust-frontend/crates/rmc-graph/rmc-graph-store/rmc-graph-store-adapter" }
+rmc-workspace-fs = { path = "../rust-frontend/crates/rmc-workspace-fs" }
+rmc-workspace-policy = { path = "../rust-frontend/crates/rmc-workspace-policy" }
+
+# Rust Edit sibling facade (opt-in `rust-edit` feature only; zero default-build Edit crates).
+rmc-edit-driver = { path = "../rust-edit/crates/rmc-edit-driver", default-features = false }
+
+# MCP and async runtime
+rmcp = { version = "3.12", features = [
+  "client",
+  "server",
+  "transport-child-process",
+  "transport-io",
+] }
+# JSON Schema derives. Pinned to the same version rmcp re-exports (1.2.x) so a
+# `schemars::JsonSchema` impl in a non-rmcp crate (rmc-runtime) is the same trait
+# rmcp's `#[tool]` param structs require. Lets rmc-runtime derive schemas without
+# depending on the rmcp protocol crate.
+schemars = "1"
+tokio = { version = "1", features = [
+  "macros",
+  "rt",
+  "rt-multi-thread",
+  "io-std",
+  "signal",
+] }
+
+# Search and indexing
+tantivy = "0.22.0"
+
+# Serialization
+serde = { version = "1.0.219", features = ["derive"] }
+serde_bytes = "0.11"
+serde_json = "1.0"
+shlex = "2.0"         # Shell-style word splitting for the rmc REPL
+toml = "0.9.10"
+bincode = "1.3"
+uuid = { version = "1.10", features = ["v4", "serde"] }  # Unique IDs for chunks
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = [
+  "env-filter",
+  "std",
+  "fmt",
+] }
+
+# Hashing and syntax parsing
+sha2 = "0.10"          # SHA-256 file hashing
+syn = { version = "2", features = ["full", "extra-traits", "visit", "visit-mut"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+
+# Embedding Generation
+fastembed = { version = "5.13.4", default-features = false }
+candle-core = "0.10.2"
+hf-hub = { version = "0.5.0", default-features = false, features = ["ureq", "native-tls"] }
+
+# Errors & async streams
+thiserror = "1"        # Error derive macros
+futures = "0.3"        # Futures traits for stream operations
+
+# Indexing & workspace utilities
+walkdir = "2"          # Directory traversal for indexing
+anyhow = "1"           # Error handling
+regex = "1"            # Secrets scanning patterns
+glob = "0.3"           # File pattern matching
+cargo_metadata = "0.23.1" # Cargo target metadata for workspace crate classification
+
+# Performance monitoring
+sysinfo = "0.30"       # System memory monitoring
+
+# Tokenizer (used directly by examples; transitively in fastembed)
+tokenizers = "0.22"
+
+# Parallel processing
+rayon = "1.10"         # Data parallelism
+num_cpus = "1.16"      # CPU count detection
+
+[patch.crates-io]
+fastembed = { path = "vendor/fastembed" }
+
+[workspace.metadata.rmc]
+boundary-project = "rmc"

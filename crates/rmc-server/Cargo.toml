@@ -1,0 +1,74 @@
+[package]
+name    = "rmc-server"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+# Opt-in edit surface: `simulate` (dry-run planning, read-only check, delete_cascade) and `act` (apply, recover).
+rust-edit = [
+  "rmc-tools-lifecycle/rust-edit",
+  "rmc-runtime/rust-edit",
+]
+local-cuda = ["rmc-engine-embeddings/cuda"]
+
+[dependencies]
+# Canonical tool crates and runtime wired directly into the MCP router.
+rmc-tools-codemap        = { workspace = true }
+rmc-tools-common         = { workspace = true }
+rmc-tools-discover       = { workspace = true }
+rmc-tools-lifecycle      = { workspace = true }
+rmc-tools-observe        = { workspace = true }
+rmc-tools-params-request = { workspace = true }
+rmc-runtime              = { workspace = true }
+rmc-engine-embeddings    = { workspace = true }
+
+# MCP and async runtime
+rmcp  = { workspace = true }
+
+# Serialization (consumed by rmcp's #[tool]/#[tool_router] macro expansion in the router)
+serde      = { workspace = true }
+serde_json = { workspace = true }
+schemars   = { workspace = true }
+
+[dev-dependencies]
+# Router-level and relocated cross-tool tests.
+anyhow = { workspace = true }
+tempfile = "3"
+sha2 = { workspace = true }
+# The T17 product-path matrix drives the router over an in-process duplex MCP
+# transport and bounds the post-release read, so it needs io-util + time.
+tokio = { workspace = true, features = ["io-util", "time"] }
+rmc-graph-build = { workspace = true, features = ["test-support", "process-test-support"] }
+rmc-graph-model = { workspace = true }
+rmc-graph-query = { workspace = true }
+rmc-graph-store = { workspace = true, features = ["test-support"] }
+rmc-tools-common = { workspace = true, features = ["test-support"] }
+rmc-tools-observe = { workspace = true, features = ["test-support"] }
+rmc-tools-test-support = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+
+[[test]]
+name = "t17_product_path"
+path = "tests/targets/t17_product_path.rs"
+
+[[test]]
+name = "workspace_fs_inventory_tests"
+path = "tests/targets/workspace_fs_inventory_tests.rs"
+
+[[test]]
+name = "canonical_40_capabilities"
+path = "tests/targets/canonical_40_capabilities.rs"
+
+[[test]]
+name = "native_fact_reads_tests"
+path = "tests/targets/native_fact_reads_tests.rs"
+
+[[test]]
+name = "native_gap_explanations_tests"
+path = "tests/targets/native_gap_explanations_tests.rs"
+
+[[test]]
+name = "observe_discover_concurrency_tests"
+path = "tests/targets/observe_discover_concurrency_tests.rs"

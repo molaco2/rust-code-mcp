@@ -1,0 +1,27 @@
+[package]
+name = "rmc-tools-discover-navigation"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+rmc-tools-common = { workspace = true }
+rmc-tools-params-request = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-query = { workspace = true }
+rmc-graph-roles = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-graph-view = { workspace = true }
+rmc-runtime = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+rmcp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+rmc-tools-discover-model = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+rmc-tools-test-support = { workspace = true, features = ["role-fixture"] }
+rmc-graph-similarity = { workspace = true }
+tokio = { workspace = true }

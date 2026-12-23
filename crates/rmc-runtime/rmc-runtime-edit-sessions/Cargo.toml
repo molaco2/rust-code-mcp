@@ -1,0 +1,37 @@
+[package]
+name = "rmc-runtime-edit-sessions"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+# Edit session open/refresh helpers (opt-in only). Locks, pending/drift tracking, and freshness always build with zero rust-edit deps.
+rust-edit = ["dep:rmc-edit-driver", "rmc-edit-driver/engine"]
+process-test-support = ["rmc-graph-build/process-test-support", "rmc-graph-store/test-support"]
+test-support = []
+
+[dependencies]
+rmc-runtime-context = { workspace = true }
+rmc-config = { workspace = true }
+rmc-edit-driver = { workspace = true, optional = true }
+rmc-graph-build = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+schemars = { workspace = true }
+sha2 = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+rmc-graph-store = { workspace = true, features = ["test-support"] }
+
+[[test]]
+name = "shared_edit_lease"
+path = "tests/shared_edit_lease.rs"

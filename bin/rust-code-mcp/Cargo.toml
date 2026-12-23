@@ -1,0 +1,51 @@
+[package]
+name = "rust-code-mcp"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+autotests = false
+
+[dependencies]
+rmc-server = { workspace = true }
+
+rmcp = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+# Examples and integration tests moved here with the executable package, so they
+# retain direct access to the lower crates without widening the binary target's
+# runtime dependency surface.
+rmc-engine-parser = { workspace = true }
+rmc-engine-chunker = { workspace = true }
+rmc-engine-embeddings = { workspace = true }
+rmc-engine-search = { workspace = true }
+rmc-graph-build = { workspace = true }
+rmc-graph-query = { workspace = true }
+rmc-graph-store = { workspace = true, features = ["test-support"] }
+rmc-graph-similarity = { workspace = true }
+rmc-indexing = { workspace = true }
+
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+walkdir = { workspace = true }
+anyhow = { workspace = true }
+tempfile = "3"
+
+[features]
+default = ["embedded"]
+embedded = []
+# Opt-in edit tools: simulate (dry-run planning, read-only check, delete_cascade) and act (apply, recover).
+rust-edit = ["rmc-server/rust-edit"]
+local-cuda = ["rmc-server/local-cuda"]
+
+[[test]]
+name = "test_mcp_stdio_transport"
+path = "tests/targets/test_mcp_stdio_transport.rs"
+
+[[test]]
+name = "evaluation"
+path = "tests/targets/evaluation.rs"

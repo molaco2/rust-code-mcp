@@ -1,0 +1,25 @@
+[package]
+name = "rmc-tools-test-support"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+# `role_fixture`: a real Cargo workspace with one item of each code role
+# (`.plans/test-role-filter.md`, section 6), planned and published by `WorkspaceFixture`.
+role-fixture = ["rmc-graph-build/test-support"]
+
+[dependencies]
+rmc-graph-build = { workspace = true }
+rmc-tools-common = { workspace = true }
+rmc-tools-params-request = { workspace = true }
+rmc-runtime = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-query = { workspace = true }
+rmc-graph-store = { workspace = true, features = ["test-support"] }
+rmc-workspace-fs = { workspace = true }
+rmcp = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tempfile = "3"

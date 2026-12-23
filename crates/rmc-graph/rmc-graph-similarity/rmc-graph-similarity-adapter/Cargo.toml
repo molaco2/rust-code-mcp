@@ -1,0 +1,13 @@
+[package]
+name    = "rmc-graph-similarity-adapter"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+rmc-graph-similarity-embeddings = { workspace = true }
+rmc-graph-similarity-retrieval = { workspace = true }
+rmc-graph-roles = { workspace = true }
+
+[lib]
+name = "rmc_graph_similarity"

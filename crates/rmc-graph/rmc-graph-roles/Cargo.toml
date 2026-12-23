@@ -1,0 +1,26 @@
+[package]
+name    = "rmc-graph-roles"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+# In-workspace pure data model (ids, graph types, gap kinds)
+rmc-graph-model = { workspace = true }
+
+# In-workspace storage layer (OpenedSnapshot, source-equivalence lookup, gap index)
+rmc-graph-store = { workspace = true }
+
+serde = { workspace = true }
+anyhow = { workspace = true }
+
+# Reads the `cfg` attributes of modules and items for feature-gated test-support code.
+syn = { workspace = true }
+
+[dev-dependencies]
+# `test-support`: `WorkspaceFixture` plans and publishes a real Cargo workspace.
+rmc-graph-build = { workspace = true, features = ["test-support"] }
+
+[[test]]
+name = "role_map_tests"
+path = "tests/role_map_tests.rs"

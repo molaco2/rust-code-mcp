@@ -1,0 +1,8 @@
+[package]
+name    = "rmc-engine-embedding-types"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+thiserror = { workspace = true }

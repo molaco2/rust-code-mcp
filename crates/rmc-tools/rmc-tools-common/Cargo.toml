@@ -1,0 +1,26 @@
+[package]
+name = "rmc-tools-common"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+test-support = []
+
+[dependencies]
+rmc-graph-build = { workspace = true }
+rmc-tools-params-request = { workspace = true }
+rmc-tools-params-core = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-query = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-runtime = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+rmcp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

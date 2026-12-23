@@ -1,0 +1,35 @@
+[package]
+name    = "rmc-graph-audits"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+# In-workspace pure data model (ids, graph types, labels, StaticMetadata)
+rmc-graph-model = { workspace = true }
+
+# In-workspace storage layer.
+rmc-graph-store = { workspace = true }
+
+# Code roles (production, test, test support, ...) for the `skip_test_items` filters.
+rmc-graph-roles = { workspace = true }
+
+# In-workspace query layer — single home for the audit finding DTOs
+# (DeriveAuditFinding, MutStaticFinding, RecursionCycle, ...). Pulled in for
+# those types only; rmc-graph-query is itself zero-RA.
+rmc-graph-query = { workspace = true }
+rmc-engine-parser = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+
+# Error handling
+anyhow    = { workspace = true }
+thiserror = { workspace = true }
+syn       = { workspace = true }
+sha2      = { workspace = true }
+
+[dev-dependencies]
+# `test-support`: a graph built with the implicit families promoted (review R5 m5).
+rmc-graph-build = { workspace = true, features = ["test-support"] }
+# `test-support`: `persist_test_model_at` for the static fixture of `statics_tests.rs`.
+rmc-graph-store = { workspace = true, features = ["test-support"] }
+tempfile = "3"

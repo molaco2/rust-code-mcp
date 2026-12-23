@@ -1,0 +1,8 @@
+# rust-code-mcp workspace configuration.
+#
+# The static graph planner requires an exact pinned toolchain label. Because
+# `rust-toolchain.toml` specifies `channel = "nightly"`, this field names the
+# pinned compiler explicitly (`rustc 1.97.0-nightly (ad3a598ca 2026-05-03)`).
+# Cargo and Nix do not read this file.
+[toolchain]
+compiler_id = "nightly-2026-05-04"

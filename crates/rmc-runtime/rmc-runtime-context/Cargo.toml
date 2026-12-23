@@ -1,0 +1,27 @@
+[package]
+name = "rmc-runtime-context"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+test-support = []
+
+[dependencies]
+rmc-engine-embeddings = { workspace = true }
+rmc-indexing = { workspace = true }
+rmc-graph-model = { workspace = true }
+rmc-graph-store = { workspace = true }
+rmc-graph-build = { workspace = true }
+rmc-workspace-fs = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+schemars = { workspace = true }
+sha2 = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

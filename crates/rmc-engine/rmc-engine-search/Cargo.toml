@@ -1,0 +1,18 @@
+[package]
+name    = "rmc-engine-search"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[features]
+default = []
+
+[dependencies]
+# chunk types (ChunkId, CodeChunk, ChunkContext)
+rmc-engine-chunker = { workspace = true }
+
+# schema.rs + bm25.rs — Tantivy schema definitions and BM25 index
+tantivy = { workspace = true }
+
+serde_json = { workspace = true }
+thiserror  = { workspace = true }
