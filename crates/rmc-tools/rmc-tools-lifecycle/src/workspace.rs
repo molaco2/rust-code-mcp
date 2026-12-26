@@ -20,9 +20,7 @@ use rmcp::{
 };
 use serde::Serialize;
 
-use crate::health::{
-    WorkspaceHealthStatus, workspace_health_and_freshness, workspace_health_status,
-};
+use crate::health::{WorkspaceHealthStatus, workspace_health_and_freshness, workspace_health_status};
 use crate::index::IndexCodebaseParams;
 use crate::runtime::{
     CANONICAL_ACTION_SURFACE_VERSION, CANONICAL_ENVELOPE_VERSION, RUNTIME_STATUS_RESPONSE_VERSION,
@@ -471,6 +469,13 @@ async fn workspace_prepare(
         .map_err(|error| {
             McpError::invalid_params(format!("cannot admit workspace: {error}"), None)
         })?;
+    if target != WorkspacePrepareTarget::Bm25 {
+        rmc_runtime::project_paths::resolve_embedding_backend_with_registry(
+            runtime.profile_registry(),
+            embedding_profile.as_deref(),
+        )
+        .map_err(|msg| McpError::invalid_params(msg, None))?;
+    }
 
     match target {
         WorkspacePrepareTarget::Bm25 => {

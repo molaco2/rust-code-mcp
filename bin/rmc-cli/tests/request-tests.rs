@@ -151,7 +151,7 @@ fn by_content_defaults_to_text_and_flattens_filters() {
     assert_eq!(p["kind"], "semantic");
     assert_eq!(p["filters"]["item_kinds"][0], "function");
     assert_eq!(p["filters"]["path_contains"], "src");
-    assert_eq!(p["embedding_profile"], "openrouter-voyage-code-4");
+    assert!(p.get("embedding_profile").is_none());
 }
 
 #[test]

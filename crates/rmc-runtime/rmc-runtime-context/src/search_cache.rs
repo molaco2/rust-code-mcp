@@ -332,7 +332,8 @@ impl SearchRuntimeCache {
         backend: &EmbeddingBackend,
     ) -> Result<EmbeddingGenerator, String> {
         let workspace_label = std::path::absolute(label).unwrap_or_else(|_| label.to_path_buf());
-        let key = SearchRuntimeCacheKey::new(workspace, &workspace_label, backend.identity());
+        let cache_id = format!("profile={};{}", backend.profile.name(), backend.identity());
+        let key = SearchRuntimeCacheKey::new(workspace, &workspace_label, cache_id);
         get_or_load(&self.entries, &key, || {
             EmbeddingGenerator::with_backend(backend.clone())
                 .map(|embedding_generator| SearchRuntimeCacheEntry {

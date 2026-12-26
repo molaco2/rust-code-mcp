@@ -1,13 +1,15 @@
 //! Read-only calibration of the semantic-overlap thresholds of one embedding profile.
 //!
-//! `cargo run --release -p rmc-graph-similarity-retrieval --example overlap_calibration --
-//! WORKSPACE ARTIFACT_ROOT [PROFILE...]`
+//! `cargo run --release -p rmc-graph-similarity-retrieval --example
+//! overlap_calibration -- WORKSPACE ARTIFACT_ROOT [BUILT_IN_LOCAL_PROFILE_OR_V2_IDENTITY...]`
 //!
-//! For each profile it reads the vectors that the current snapshot of WORKSPACE stores (no text
-//! is rendered, nothing is embedded or written, no provider is called). It prints the cosine
-//! distribution of all seed pairs of the default overlap scope (production code, no trivial kinds,
-//! no built-in derive output), sample pairs for each score band, and the result counts of
-//! `duplicate_pairs` and `families` at candidate thresholds.
+//! Built-in local profiles (`local-cpu-small`, `local-gpu-small`, `local-qwen3-4b`,
+//! `local-qwen3-8b`) may be passed by name; host-configured custom profiles should pass their
+//! stored `emb;v=2;...` identity string directly. For each embedder it reads the vectors that the
+//! current snapshot of WORKSPACE stores (no text is rendered, nothing is embedded or written, no
+//! provider is called). It prints the cosine distribution of all seed pairs of the default overlap
+//! scope (production code, no trivial kinds, no built-in derive output), sample pairs for each
+//! score band, and the result counts of `duplicate_pairs` and `families` at candidate thresholds.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -39,7 +41,7 @@ fn main() -> anyhow::Result<()> {
     let artifact_root = args.next().expect("ARTIFACT_ROOT");
     let mut profiles: Vec<String> = args.collect();
     if profiles.is_empty() {
-        profiles.push("openrouter-voyage-code-4".to_owned());
+        profiles.push("local-cpu-small".to_owned());
     }
     let store = test_graph_store(Path::new(&artifact_root), Path::new(&workspace))?;
     let snap = open_current(&store)?.expect("the workspace has a published snapshot");
@@ -50,8 +52,15 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+fn resolve_calibration_backend(spec: &str) -> anyhow::Result<EmbeddingBackend> {
+    if spec.starts_with("emb;") {
+        return Ok(EmbeddingBackend::from_identity(spec)?);
+    }
+    Ok(EmbeddingBackend::from_profile_name(spec)?)
+}
+
 fn calibrate(snap: &OpenedSnapshot, workspace: &Path, profile: &str) -> anyhow::Result<()> {
-    let backend = EmbeddingBackend::from_profile_name(profile)?;
+    let backend = resolve_calibration_backend(profile)?;
     let seeds = semantic_overlap_seeds(snap, &SemanticOverlapOptions::default())?;
     let ids: Vec<NodeId> = seeds.iter().map(|(id, _)| *id).collect();
     let stored = stored_embeddings_for(snap, &ids, &backend)?;

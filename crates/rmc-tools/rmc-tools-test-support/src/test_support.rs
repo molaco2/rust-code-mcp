@@ -148,6 +148,7 @@ pub fn standalone_runtime(
         rmc_runtime::BuildInputPolicy::UnitInputs(units),
     )
     .unwrap()
+    .with_profile_registry(crate::on_point_fixture::on_point_profile_registry())
 }
 
 /// Write a minimal single-lib `UnitInputs` JSON fixture pointing at `ws/src/lib.rs`.

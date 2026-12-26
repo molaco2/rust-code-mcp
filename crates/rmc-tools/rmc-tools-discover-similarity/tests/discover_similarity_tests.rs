@@ -3,9 +3,7 @@ use super::*;
 use crate::discover::test_support::*;
 use crate::discover::*;
 use crate::params::{ClusterParams, ClusterSubstrate, DiscoverScope};
-use rmc_graph_query::model::{
-    SemanticOverlapScanStats, SemanticOverlapScope, SemanticOverlapsOutput,
-};
+use rmc_graph_query::model::{SemanticOverlapScanStats, SemanticOverlapScope, SemanticOverlapsOutput};
 
 fn base_cluster_scan_stats() -> SemanticOverlapScanStats {
     SemanticOverlapScanStats {
@@ -1287,7 +1285,7 @@ fn cluster_response_explains_oversized_cluster_drops_and_suppresses_misleading_b
 mod on_point {
     use crate::params::{DiscoverParams, DiscoverRequest};
     use rmc_graph_model::{NodeId, NodeKind};
-    use rmc_runtime::project_paths::{ProjectPaths, resolve_embedding_backend_for_mcp};
+    use rmc_runtime::project_paths::ProjectPaths;
     use rmc_tools_test_support::on_point_fixture::{
         MockOpenRouter, OnPoint, VOYAGE_PROFILE, off_runtime, on_point, v2_flat_json,
     };
@@ -1306,8 +1304,9 @@ mod on_point {
     /// `embed_items` does (`rmc-tools-lifecycle/src/graph_core_build.rs`).
     fn embed(fixture: &OnPoint) -> usize {
         let _openrouter = MockOpenRouter::start();
-        let backend = resolve_embedding_backend_for_mcp(Some(VOYAGE_PROFILE), fixture.root())
-            .expect("voyage backend");
+        let backend = fixture
+            .resolve_backend(Some(VOYAGE_PROFILE))
+            .expect("voyage");
         let generator =
             rmc_engine_embeddings::EmbeddingGenerator::with_backend(backend).expect("generator");
         let snapshot = fixture.snapshot();
@@ -1366,7 +1365,7 @@ mod on_point {
             other => panic!("not a similarity mode: {other:?}"),
         };
         let directory = fixture.directory();
-        let backend = match resolve_embedding_backend_for_mcp(profile.as_deref(), fixture.root()) {
+        let backend = match fixture.resolve_backend(profile.as_deref()) {
             Ok(backend) => backend,
             Err(message) => return json!({ "error": { "code": -32602, "message": message } }),
         };
@@ -2135,8 +2134,9 @@ mod on_point {
         let fixture = embedded();
         let _offline = OfflineOpenRouterGuard::new();
 
-        let backend = resolve_embedding_backend_for_mcp(Some(VOYAGE_PROFILE), fixture.root())
-            .expect("voyage backend");
+        let backend = fixture
+            .resolve_backend(Some(VOYAGE_PROFILE))
+            .expect("voyage");
         let paths = ProjectPaths::from_directory(fixture.root(), &backend);
         let guard = fixture.guard();
         let evidence = fixture.evidence(&guard, &paths);
@@ -2195,7 +2195,9 @@ mod on_point {
 /// 0.85 / 0.80) and classifies exact boundary and non-finite scores deterministically.
 #[test]
 fn knn_5_4_similar_to_strength_bands_cover_voyage_bge_and_default_profiles() {
-    let voyage = EmbeddingBackend::from_profile_name("openrouter-voyage-code-4").expect("voyage");
+    use rmc_tools_test_support::on_point_fixture::{VOYAGE_PROFILE, test_profile_backend};
+
+    let voyage = test_profile_backend(VOYAGE_PROFILE);
     assert!((voyage.family_threshold().unwrap() - 0.955).abs() < 1e-6);
     let voyage_bands = SimilarToStrengthBands::for_backend(&voyage);
     assert_eq!(voyage_bands.strong_milli, 930);
@@ -2220,8 +2222,16 @@ fn knn_5_4_similar_to_strength_bands_cover_voyage_bge_and_default_profiles() {
     assert_eq!(bge_bands.classify(0.75), MatchStrength::Related);
     assert_eq!(bge_bands.classify(0.7499), MatchStrength::Weak);
 
-    for profile in ["local-gpu-small", "openrouter-qwen3-8b"] {
-        let backend = EmbeddingBackend::from_profile_name(profile).expect(profile);
+    for (profile, backend) in [
+        (
+            "local-gpu-small",
+            EmbeddingBackend::from_profile_name("local-gpu-small").expect("gpu"),
+        ),
+        (
+            "openrouter-qwen3-8b",
+            test_profile_backend("openrouter-qwen3-8b"),
+        ),
+    ] {
         let bands = SimilarToStrengthBands::for_backend(&backend);
         assert_eq!(bands.strong_milli, 850, "{profile}");
         assert_eq!(bands.related_milli, 800, "{profile}");
@@ -2237,7 +2247,9 @@ fn knn_5_4_similar_to_strength_bands_cover_voyage_bge_and_default_profiles() {
 /// while `strong` under `local-cpu-small` (`0.75`/`0.80`).
 #[test]
 fn issue_02_similar_to_strength_bands_metadata_matches_active_profile() {
-    let voyage = EmbeddingBackend::from_profile_name("openrouter-voyage-code-4").expect("voyage");
+    let voyage = rmc_tools_test_support::on_point_fixture::test_profile_backend(
+        rmc_tools_test_support::on_point_fixture::VOYAGE_PROFILE,
+    );
     let voyage_bands = SimilarToStrengthBands::for_backend(&voyage);
     assert_eq!(
         voyage_bands.to_metadata_value(),
@@ -2338,7 +2350,7 @@ async fn issue_21_similar_to_rejects_non_item_anchors_with_wrong_node_kind() {
         ("app/src/sub.rs", "pub fn sub_fn() {}\n"),
     ];
     let fixture = DeclarationsFixture::with_files("issue-21-similar-to-mod", FILES);
-    let backend = EmbeddingBackend::from_profile_name("openrouter-voyage-code-4").unwrap();
+    let backend = EmbeddingBackend::from_profile_name("local-gpu-small").unwrap();
     let readiness = Readiness {
         snapshot: Some(&fixture.snapshot),
         snapshot_state: SnapshotState::Fresh,

@@ -706,38 +706,45 @@ fn built_in_derive_members_are_overlap_seeds_only_on_request() {
 
 #[test]
 fn overlap_plan_uses_the_profile_cutoffs_and_explicit_values_win() {
-    let plan = |profile: &str, purpose: Option<Purpose>, threshold: Option<f32>| {
-        let backend = EmbeddingBackend::from_profile_name(profile).unwrap();
+    let plan = |backend: &EmbeddingBackend, purpose: Option<Purpose>, threshold: Option<f32>| {
         let options = SemanticOverlapOptions {
             purpose,
             threshold,
             ..SemanticOverlapOptions::default()
         };
-        OverlapPlan::new(options, &backend).unwrap()
+        OverlapPlan::new(options, backend).unwrap()
     };
     let close = |a: f32, b: f32| (a - b).abs() < 1e-6;
 
-    let voyage = "openrouter-voyage-code-4";
+    let mut calibrated = rmc_engine_embeddings::EmbeddingProfile::parse("local-gpu-small").unwrap();
+    calibrated.overlap_thresholds = Some(rmc_engine_embeddings::OverlapThresholds {
+        baseline_milli: 940,
+        duplicate_milli: 970,
+        family_milli: 955,
+        similar_to_strong_milli: 930,
+    });
+    let voyage = EmbeddingBackend::from_profile(calibrated);
     assert!(close(
-        plan(voyage, Some(Purpose::DuplicatePairs), None).threshold,
+        plan(&voyage, Some(Purpose::DuplicatePairs), None).threshold,
         0.97
     ));
-    let families = plan(voyage, Some(Purpose::Families), None);
+    let families = plan(&voyage, Some(Purpose::Families), None);
     assert!(close(families.threshold, 0.955));
     assert!(close(families.cohesion_floor.unwrap(), 0.94));
     assert_eq!(families.clustering_mode, ClusteringMode::CompleteLinkage);
-    assert!(close(plan(voyage, None, None).threshold, 0.94));
-    let overridden = plan(voyage, Some(Purpose::Families), Some(0.5));
+    assert!(close(plan(&voyage, None, None).threshold, 0.94));
+    let overridden = plan(&voyage, Some(Purpose::Families), Some(0.5));
     assert!(close(overridden.threshold, 0.5));
     assert!(close(overridden.cohesion_floor.unwrap(), 0.5));
 
-    // A profile with no measured cutoffs keeps its baseline for families (no < baseline paradox).
-    let local = "local-cpu-small";
+    // A profile with no measured cutoffs keeps its baseline for families (no <
+    // baseline paradox).
+    let local = EmbeddingBackend::from_profile_name("local-cpu-small").unwrap();
     assert!(close(
-        plan(local, Some(Purpose::DuplicatePairs), None).threshold,
+        plan(&local, Some(Purpose::DuplicatePairs), None).threshold,
         0.95
     ));
-    let families = plan(local, Some(Purpose::Families), None);
+    let families = plan(&local, Some(Purpose::Families), None);
     assert!(close(families.threshold, 0.80));
     assert!(close(families.cohesion_floor.unwrap(), 0.80));
     assert_eq!(families.clustering_mode, ClusteringMode::CompleteLinkage);

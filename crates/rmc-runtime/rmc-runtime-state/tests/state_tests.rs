@@ -111,3 +111,32 @@ fn runtime_status_has_no_host_rss_read() {
     let status = serde_json::to_value(current_process_status()).expect("serialize status");
     assert_eq!(status, serde_json::json!({"pid": std::process::id()}));
 }
+
+#[test]
+fn runtime_state_attaches_and_resolves_custom_profile_registry() {
+    use rmc_runtime_context::project_paths::resolve_embedding_backend_with_registry as resolve;
+
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/test-data");
+    std::fs::create_dir_all(&base).unwrap();
+    let dir = tempfile::tempdir_in(&base).unwrap();
+    let toml = "[[profile]]\nname = \"local-ollama\"\nruntime = \"openai-compatible\"\n\
+                endpoint = \"http://127.0.0.1:11434/v1/embeddings\"\n\
+                model_id = \"nomic-embed-text\"\ndim = 768\nmax_len = 8192\n";
+    let registry = parse_embedding_profiles_toml(toml).unwrap();
+    let default_rt = RuntimeState::standalone(ArtifactRoot::open(dir.path()).unwrap()).unwrap();
+    assert!(!default_rt.profile_registry().has_custom_profiles());
+    assert!(resolve(default_rt.profile_registry(), Some("local-ollama")).is_err());
+
+    let custom_rt = default_rt.with_profile_registry(std::sync::Arc::new(registry));
+    let reg = custom_rt.profile_registry();
+    let backend = resolve(reg, Some("local-ollama")).unwrap();
+    assert!(reg.has_custom_profiles() && !backend.is_metered());
+    assert_eq!(
+        (backend.profile.name(), backend.dim()),
+        ("local-ollama", 768)
+    );
+    assert_eq!(
+        reg.name_for_identity(&backend.identity()),
+        Some("local-ollama")
+    );
+}

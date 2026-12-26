@@ -13,7 +13,6 @@ use crate::cli::GlobalOpts;
 pub(crate) const CONFIG_FILE: &str = "config.json";
 
 const DEFAULT_TIMEOUT_SECS: u64 = 300;
-const DEFAULT_PROFILE: &str = "openrouter-voyage-code-4";
 
 /// Provenance of a resolved runtime setting for `--verbose`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,17 +92,14 @@ pub(crate) enum ConfigError {
     InvalidSearchKind(String),
 }
 
-/// Maps short human-friendly profile aliases to built-in server profile names.
+/// Maps short local profile aliases; custom names pass through verbatim.
 #[must_use]
 pub(crate) fn resolve_profile_alias(raw: &str) -> String {
     match raw {
-        "voyage" => "openrouter-voyage-code-4",
         "local-cpu" | "cpu" => "local-cpu-small",
         "local-gpu" | "gpu" => "local-gpu-small",
         "qwen4" => "local-qwen3-4b",
         "qwen8" => "local-qwen3-8b",
-        "openrouter-qwen8" => "openrouter-qwen3-8b",
-        "oai" | "openai" => "openrouter-text-embedding-3-large",
         other => other,
     }
     .to_owned()
@@ -264,7 +260,7 @@ fn resolve_profile(
             ValueSource::UserConfig,
         );
     }
-    (Some(DEFAULT_PROFILE.to_owned()), ValueSource::Default)
+    (None, ValueSource::Default)
 }
 
 /// Anchors a relative path against `base`, leaving absolute paths unchanged.

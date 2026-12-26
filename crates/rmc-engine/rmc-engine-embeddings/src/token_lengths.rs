@@ -145,10 +145,8 @@ impl EmbeddingTokenCounter {
 /// Profiles without a declared HF tokenizer use this local path instead of a
 /// failed HuggingFace download of `openai/text-embedding-3-*`.
 fn uses_cl100k_style_estimate(backend: &EmbeddingBackend) -> bool {
-    matches!(
-        backend.profile.name(),
-        "openrouter-text-embedding-3-large" | "openrouter-text-embedding-3-small"
-    ) || backend.model_id().starts_with("openai/text-embedding-3")
+    let model_id = backend.model_id();
+    model_id.starts_with("openai/text-embedding-3") || model_id.starts_with("text-embedding-3")
 }
 
 /// Approximate cl100k_base length without a BPE table.

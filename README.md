@@ -63,20 +63,44 @@ cargo build --release --locked -p rust-code-mcp -p rmc-cli
 
 ---
 
-## Recommended Embedding Setup: OpenRouter API (`openrouter-voyage-code-4`)
+## Embedding Profiles: Offline Local Default + Custom Remote Providers
 
-Semantic and hybrid search (`by_content`, `similar_to`, `cluster`) work fastest with OpenRouter API embeddings — no local GPU or ONNX setup required (`~20k` items embed in under a minute for pennies, incremental updates take a few seconds).
+Out of the box, `rust-code-mcp` and `rmc` run offline with zero API keys using built-in `local-cpu-small` (ONNX Runtime CPU via `ORT_DYLIB_PATH`), plus `local-gpu-small`, `local-qwen3-4b`, and `local-qwen3-8b` under `--features local-cuda`.
 
-Export your key once:
+To use remote HTTP providers (`openrouter` or any `openai-compatible` `/v1/embeddings` endpoint such as local Ollama, vLLM, TEI, or OpenAI), define custom profiles in a **host-owned** TOML file (`--embedding-profiles PATH` > `RMC_EMBEDDING_PROFILES` > `~/.config/rust-code-mcp/embedding_profiles.toml`; workspace files are never read, and `endpoint` is the full POST embeddings URL):
 
-```sh
-export OPENROUTER_API_KEY="sk-or-..."
+```toml
+[[profile]]
+name = "openrouter-voyage-code-4"
+runtime = "openrouter"
+model_id = "voyageai/voyage-code-4"
+tokenizer_model_id = "voyageai/voyage-code-4"
+dim = 1024
+max_len = 32000
+document_input_type = "document"
+query_input_type = "query"
+overlap_thresholds = { baseline_milli = 940, duplicate_milli = 970, family_milli = 955, similar_to_strong_milli = 930 }
+
+[[profile]]
+name = "local-ollama"
+runtime = "openai-compatible"
+endpoint = "http://127.0.0.1:11434/v1/embeddings"
+model_id = "nomic-embed-text"
+dim = 768
+max_len = 8192
+
+[[profile]]
+name = "openai-3-small"
+runtime = "openai-compatible"
+endpoint = "https://api.openai.com/v1/embeddings"
+api_key_env = "OPENAI_API_KEY"
+model_id = "text-embedding-3-small"
+dim = 1536
+max_len = 8191
+send_dimensions = true
 ```
 
-- **`rmc` CLI:** defaults to `openrouter-voyage-code-4` automatically.
-- **MCP clients (Claude Code, Cursor, Codex, Zed):** pass `OPENROUTER_API_KEY` in `.mcp.json` and pass `embedding_profile: "openrouter-voyage-code-4"` (or `"openrouter-qwen3-8b"`) on `prepare` / semantic queries.
-
-Example `.mcp.json`:
+Example `.mcp.json` (offline default works with empty `env`; add `OPENROUTER_API_KEY` or `--embedding-profiles` when using custom remote profiles):
 
 ```json
 {
@@ -93,8 +117,6 @@ Example `.mcp.json`:
 }
 ```
 
-Offline local fallbacks remain available (`local-cpu-small` via ONNX Runtime with `ORT_DYLIB_PATH`, or `local-qwen3-4b` / `local-qwen3-8b` under `--features local-cuda`).
-
 ---
 
 ## Using the `rmc` CLI
@@ -102,8 +124,9 @@ Offline local fallbacks remain available (`local-cpu-small` via ONNX Runtime wit
 `bin/rmc-cli` builds `rmc`, a standalone `clap` v4 CLI client with zero first-party workspace dependencies, offline `-h`/`--help`, shell completions, and interactive `rmc repl`:
 
 ```sh
-# Prepare hypergraph, BM25, and Voyage Code 4 embeddings for any Rust workspace
+# Prepare hypergraph, BM25, and default local-cpu-small embeddings (or pass --embedding-profile <name>)
 ./target/release/rmc -w /path/to/rust-workspace workspace prepare all --embed
+./target/release/rmc -w /path/to/rust-workspace workspace prepare all --embed --embedding-profile openrouter-voyage-code-4
 
 # Inspect workspace overview, callers, symbol bodies, and dead exports
 ./target/release/rmc -w /path/to/rust-workspace discover workspace-overview --metrics

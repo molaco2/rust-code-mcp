@@ -643,7 +643,10 @@ impl CanonicalEnv {
         let artifact_root =
             rmc_runtime::ArtifactRoot::open(artifact_dir.path()).expect("open artifact root");
         let runtime = rmc_runtime::RuntimeState::standalone_legacy_cargo(artifact_root)
-            .expect("standalone_legacy_cargo runtime");
+            .expect("standalone_legacy_cargo runtime")
+            .with_profile_registry(
+                rmc_tools_test_support::on_point_fixture::on_point_profile_registry(),
+            );
         let router = rmc_server::SearchToolRouter::with_runtime_state(runtime);
 
         let (server_io, client_io) = tokio::io::duplex(4 * 1024 * 1024);

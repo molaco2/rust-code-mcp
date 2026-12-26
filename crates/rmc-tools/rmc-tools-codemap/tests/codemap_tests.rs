@@ -7,6 +7,7 @@ use crate::test_support::{
 };
 use rmc_engine_embeddings::{EmbeddingBackend, EmbeddingGenerator};
 use rmc_graph_model::{EmbeddingRecord, INPUT_POLICY_VERSION};
+use rmc_tools_test_support::on_point_fixture::test_profile_backend;
 use std::path::Path;
 
 fn resolve_fresh_reranker(
@@ -147,7 +148,7 @@ fn codemap_embedding_policies_enforce_knn_and_reranker_gating() {
     ));
 
     let cache = SearchRuntimeCache::new();
-    let remote = EmbeddingBackend::from_profile_name("openrouter-qwen3-8b").unwrap();
+    let remote = test_profile_backend("openrouter-qwen3-8b");
     assert!(
         resolve_fresh_reranker(
             EmbeddingPolicy::NoRerank,
@@ -650,7 +651,7 @@ async fn build_codemap_no_rerank_and_cached_only_respect_cache_and_gating() {
     // 4. Seed 1 of 2 items under `openrouter-qwen3-8b`, then run `cached_only`
     //    with explicit seeds + no prompt + `allow_full_embed=true`: reads the
     //    cached item offline without computing missing rows or caching a gen.
-    let remote = EmbeddingBackend::from_profile_name("openrouter-qwen3-8b").unwrap();
+    let remote = test_profile_backend("openrouter-qwen3-8b");
     with_workspace_snapshot(&rt, &ws, move |snap| {
         let (nid, node) = snap
             .lookup_by_qualified_name("policy_fixture::locomotion_step")
@@ -751,7 +752,7 @@ fn issue_35_build_codemap_cached_only_uses_query_cache_offline_and_dedups_online
 
     // Seed cached item embeddings for both functions under `VOYAGE_PROFILE` and a cached
     // query vector in `ArtifactQueryVectors` ($0 spend).
-    let remote = EmbeddingBackend::from_profile_name(VOYAGE_PROFILE).unwrap();
+    let remote = test_profile_backend(VOYAGE_PROFILE);
     let dim = remote.dim();
     let remote_for_snap = remote.clone();
     tokio.block_on(with_workspace_snapshot(&rt, &ws, move |snap| {

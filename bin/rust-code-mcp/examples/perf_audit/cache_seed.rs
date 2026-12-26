@@ -11,23 +11,14 @@ use std::collections::BTreeSet;
 use std::env;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use rmc_engine_embeddings::EmbeddingBackend;
 use rmc_graph_similarity::QueryVectorCache;
-use rmc_server::mcp::{ArtifactQueryVectors, ArtifactRoot, RuntimeState};
+use rmc_server::mcp::{ArtifactQueryVectors, ArtifactRoot, RuntimeState, load_host_embedding_profiles};
 
 use crate::proc_metrics::SeedSummary;
-
-const CANDIDATE_PROFILES: &[&str] = &[
-    "openrouter-voyage-code-4",
-    "openrouter-qwen3-8b",
-    "openrouter-text-embedding-3-large",
-    "local-cpu-small",
-    "local-gpu-small",
-    "local-qwen3-4b",
-    "local-qwen3-8b",
-];
 
 /// Carry cached embeddings read-only from `seed_dir` into `isolated_root`.
 pub fn seed_cached_embeddings(
@@ -75,16 +66,19 @@ pub fn seed_cached_embeddings(
 
     let artifact_root = ArtifactRoot::open(isolated_root)
         .map_err(|err| anyhow::anyhow!("open isolated artifact root for seeding: {err}"))?;
+    let registry = load_host_embedding_profiles(None, &|k| env::var(k).ok())
+        .map_err(|err| anyhow::anyhow!("load host embedding profiles for seeding: {err}"))?;
     let runtime = RuntimeState::standalone(artifact_root)
-        .map_err(|err| anyhow::anyhow!("create standalone runtime for seeding: {err}"))?;
+        .map_err(|err| anyhow::anyhow!("create standalone runtime for seeding: {err}"))?
+        .with_profile_registry(Arc::new(registry));
     let admitted = runtime
         .admit_workspace(workspace)
         .map_err(|err| anyhow::anyhow!("admit workspace for seeding: {err}"))?;
 
     let mut candidate_identities = BTreeSet::new();
-    for profile_name in CANDIDATE_PROFILES {
-        if let Ok(backend) = EmbeddingBackend::from_profile_name(profile_name) {
-            candidate_identities.insert(backend.identity());
+    for profile_name in runtime.profile_registry().accepted_names() {
+        if let Ok(profile) = runtime.profile_registry().resolve(profile_name) {
+            candidate_identities.insert(EmbeddingBackend::from_profile(profile).identity());
         }
     }
 
@@ -96,20 +90,23 @@ pub fn seed_cached_embeddings(
         .max_by_key(|report| report.carried_over_units + report.cached_units);
 
     let Some(report) = best else {
-        summary.note =
-            Some("seed embeddings.redb had 0 matching units for built-in profiles".to_owned());
+        summary.note = Some(
+            "seed embeddings.redb had 0 matching units for configured or built-in profiles"
+                .to_owned(),
+        );
         return Ok(summary);
     };
 
     let profile_name = report
         .embedding_profile
         .clone()
-        .unwrap_or_else(|| "openrouter-voyage-code-4".to_owned());
+        .unwrap_or_else(|| "local-cpu-small".to_owned());
     summary.profile = Some(profile_name.clone());
     summary.carried_units = report.carried_over_units + report.cached_units;
     summary.missing_units = report.missing_units;
 
-    if let Ok(backend) = EmbeddingBackend::from_profile_name(&profile_name) {
+    if let Ok(profile) = runtime.profile_registry().resolve(&profile_name) {
+        let backend = EmbeddingBackend::from_profile(profile);
         let query_cache = ArtifactQueryVectors::new(runtime.artifact_root().clone());
         let unit_vec = deterministic_unit_vector(backend.dim());
         query_cache.store(&backend.identity(), seeded_query, &unit_vec);

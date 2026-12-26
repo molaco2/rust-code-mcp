@@ -6,13 +6,14 @@
 //! [`super::backend::EmbeddingBackend`] wraps a profile and adds
 //! per-instance state like `force_cpu` and `max_len` overrides.
 //!
-//! The built-in profile registry lives here as a `LazyLock<Vec<...>>`
-//! plus an alias table for legacy profile names.
+//! The built-in local profile registry lives here as a `LazyLock<Vec<...>>`.
+
+use std::sync::{Arc, LazyLock};
 
 use super::backend::EmbeddingRuntime;
 use super::identity::{percent_decode, percent_encode};
+use super::remote_spec::RemoteEndpointSpec;
 use super::util::arc;
-use std::sync::{Arc, LazyLock};
 
 pub(crate) const QWEN3_CODE_QUERY_PREFIX: &str =
     "Instruct: Given a code search query, retrieve relevant code\nQuery: ";
@@ -40,6 +41,7 @@ pub struct EmbeddingProfile {
     /// [`super::backend::EmbeddingBackend::semantic_overlap_threshold`] and the purpose presets.
     /// Not part of the embedding identity: a change re-embeds nothing.
     pub overlap_thresholds: Option<OverlapThresholds>,
+    pub remote: Option<RemoteEndpointSpec>,
 }
 
 /// Semantic-overlap cutoffs of one profile, in thousandths of cosine similarity. Integers keep
@@ -110,6 +112,7 @@ static BUILT_IN_PROFILES: LazyLock<Vec<EmbeddingProfile>> = LazyLock::new(|| {
             chunk_target_tokens: 768,
             chunk_hard_max_tokens: 1024,
             local_loader: Some(LocalLoaderSpec::Qwen3(Qwen3Variant::Embedding0_6B)),
+            remote: None,
         },
         EmbeddingProfile {
             name: arc("local-qwen3-4b"),
@@ -123,6 +126,7 @@ static BUILT_IN_PROFILES: LazyLock<Vec<EmbeddingProfile>> = LazyLock::new(|| {
             chunk_target_tokens: 768,
             chunk_hard_max_tokens: 1024,
             local_loader: Some(LocalLoaderSpec::Qwen3(Qwen3Variant::Embedding4B)),
+            remote: None,
         },
         EmbeddingProfile {
             name: arc("local-qwen3-8b"),
@@ -136,6 +140,7 @@ static BUILT_IN_PROFILES: LazyLock<Vec<EmbeddingProfile>> = LazyLock::new(|| {
             chunk_target_tokens: 768,
             chunk_hard_max_tokens: 1024,
             local_loader: Some(LocalLoaderSpec::Qwen3(Qwen3Variant::Embedding8B)),
+            remote: None,
         },
         EmbeddingProfile {
             name: arc("local-cpu-small"),
@@ -151,75 +156,10 @@ static BUILT_IN_PROFILES: LazyLock<Vec<EmbeddingProfile>> = LazyLock::new(|| {
             local_loader: Some(LocalLoaderSpec::FastembedCpu(
                 FastembedCpuModel::BgeSmallEnV15Q,
             )),
-        },
-        EmbeddingProfile {
-            name: arc("openrouter-qwen3-8b"),
-            runtime: EmbeddingRuntime::OpenRouter,
-            model_id: arc("qwen/qwen3-embedding-8b"),
-            tokenizer_model_id: Some(arc("Qwen/Qwen3-Embedding-8B")),
-            dim: 4096,
-            max_len: 32_768,
-            query_policy: QueryPolicy::InputType {
-                document: arc("search_document"),
-                query: arc("search_query"),
-            },
-            overlap_thresholds: None,
-            chunk_target_tokens: 768,
-            chunk_hard_max_tokens: 1024,
-            local_loader: None,
-        },
-        EmbeddingProfile {
-            name: arc("openrouter-text-embedding-3-large"),
-            runtime: EmbeddingRuntime::OpenRouter,
-            model_id: arc("openai/text-embedding-3-large"),
-            tokenizer_model_id: None,
-            dim: 3072,
-            max_len: 8191,
-            query_policy: QueryPolicy::InputType {
-                document: arc("search_document"),
-                query: arc("search_query"),
-            },
-            overlap_thresholds: None,
-            chunk_target_tokens: 768,
-            chunk_hard_max_tokens: 1024,
-            local_loader: None,
-        },
-        EmbeddingProfile {
-            name: arc("openrouter-voyage-code-4"),
-            runtime: EmbeddingRuntime::OpenRouter,
-            model_id: arc("voyageai/voyage-code-4"),
-            tokenizer_model_id: Some(arc("voyageai/voyage-code-4")),
-            dim: 1024,
-            max_len: 32_000,
-            query_policy: QueryPolicy::InputType {
-                document: arc("document"),
-                query: arc("query"),
-            },
-            // Measured on 2026-10-14 from the stored vectors of `coding-agent-tui-split-4`
-            // (2,248 production seeds, 2,525,628 pairs; examples/overlap_calibration.rs in
-            // rmc-graph-similarity-retrieval). Voyage scores most code high: p50 0.744, p99
-            // 0.878, p99.99 0.958; 16% of all pairs reach 0.80. `similar_to` keeps strong >= 0.93
-            // / related >= 0.88 (matching p99 0.878); `duplicate_pairs` uses 0.97; `families` uses
-            // 0.955 (strictly above the 0.94 baseline) with complete-linkage clustering to avoid
-            // giant single-linkage components.
-            overlap_thresholds: Some(OverlapThresholds {
-                baseline_milli: 940,
-                duplicate_milli: 970,
-                family_milli: 955,
-                similar_to_strong_milli: 930,
-            }),
-            chunk_target_tokens: 768,
-            chunk_hard_max_tokens: 1024,
-            local_loader: None,
+            remote: None,
         },
     ]
 });
-
-const PROFILE_ALIASES: &[(&str, &str)] = &[
-    ("qwen3-local-gpu-small", "local-gpu-small"),
-    ("bge-small-cpu", "local-cpu-small"),
-    ("qwen3-8b-openrouter", "openrouter-qwen3-8b"),
-];
 
 impl Qwen3Variant {
     pub fn dim(self) -> usize {
@@ -312,14 +252,10 @@ impl EmbeddingProfile {
 
     pub fn parse(s: &str) -> Result<Self, String> {
         let requested = s.to_ascii_lowercase();
-        let canonical = PROFILE_ALIASES
-            .iter()
-            .find_map(|(alias, name)| (*alias == requested.as_str()).then_some(*name))
-            .unwrap_or(requested.as_str());
 
         Self::built_in_profiles()
             .iter()
-            .find(|profile| profile.name.as_ref() == canonical)
+            .find(|profile| profile.name.as_ref() == requested.as_str())
             .cloned()
             .ok_or_else(|| {
                 format!(
@@ -330,7 +266,7 @@ impl EmbeddingProfile {
     }
 
     pub fn accepted_names() -> &'static str {
-        "local-gpu-small, local-cpu-small, openrouter-qwen3-8b, openrouter-text-embedding-3-large, openrouter-voyage-code-4, local-qwen3-4b, local-qwen3-8b"
+        "local-gpu-small, local-cpu-small, local-qwen3-4b, local-qwen3-8b"
     }
 
     pub fn default_chunk_target_tokens(&self) -> usize {
@@ -359,18 +295,11 @@ impl EmbeddingProfile {
             .cloned()
     }
 
-    pub(super) fn built_in_api_for_identity(
-        runtime: EmbeddingRuntime,
-        model_id: &str,
-    ) -> Option<Self> {
+    #[must_use]
+    pub fn is_reserved_built_in_name(name: &str) -> bool {
         Self::built_in_profiles()
             .iter()
-            .find(|profile| {
-                profile.runtime == runtime
-                    && profile.model_id.as_ref() == model_id
-                    && profile.local_loader.is_none()
-            })
-            .cloned()
+            .any(|p| p.local_loader.is_some() && p.name.eq_ignore_ascii_case(name))
     }
 }
 

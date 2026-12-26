@@ -114,8 +114,11 @@ impl ProductServer {
         let artifacts = artifact_root_path();
         std::fs::create_dir_all(&artifacts).expect("create stable artifact root");
         let root = rmc_runtime::ArtifactRoot::open(&artifacts).expect("open artifact root");
-        let runtime =
-            rmc_runtime::RuntimeState::standalone_legacy_cargo(root).expect("standalone runtime");
+        let runtime = rmc_runtime::RuntimeState::standalone_legacy_cargo(root)
+            .expect("standalone runtime")
+            .with_profile_registry(
+                rmc_tools_test_support::on_point_fixture::on_point_profile_registry(),
+            );
         let router = rmc_server::SearchToolRouter::with_runtime_state(runtime.clone());
 
         let (server_transport, client_transport) = tokio::io::duplex(1 << 20);

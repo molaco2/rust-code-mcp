@@ -73,10 +73,6 @@ impl OpenRouterProviderSort {
     }
 }
 
-pub(crate) fn api_key_from_env() -> Result<String, EmbeddingError> {
-    resolve_api_key(|key| std::env::var(key))
-}
-
 pub fn openrouter_runtime_config() -> OpenRouterRuntimeConfig {
     openrouter_runtime_config_from_env()
 }
@@ -350,17 +346,80 @@ where
     }
 }
 
+/// Redacted bearer API key whose `Debug` and `Display` never emit secret bytes.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct ApiKey(String);
+
+impl ApiKey {
+    #[must_use]
+    pub(crate) fn new(secret: String) -> Self {
+        Self(secret)
+    }
+
+    #[must_use]
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for ApiKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("[REDACTED]")
+    }
+}
+
+impl std::fmt::Display for ApiKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("[REDACTED]")
+    }
+}
+
+fn validate_api_key_secret(name: &str, trimmed: &str) -> Result<String, EmbeddingError> {
+    if trimmed.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return Err(EmbeddingError::model_init(format!(
+            "remote embedding API key env var {name} contains control characters"
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Resolve bearer credentials from a profile's [`RemoteAuth`] policy.
+pub(crate) fn resolve_remote_auth<F>(
+    auth: &rmc_engine_embedding_types::RemoteAuth,
+    mut get_var: F,
+) -> Result<Option<ApiKey>, EmbeddingError>
+where
+    F: FnMut(&str) -> Result<String, std::env::VarError>,
+{
+    let rmc_engine_embedding_types::RemoteAuth::BearerEnv(var) = auth else {
+        return Ok(None);
+    };
+    let name = var.as_str();
+    match get_var(name) {
+        Ok(raw) if !raw.trim().is_empty() => {
+            validate_api_key_secret(name, raw.trim()).map(|s| Some(ApiKey::new(s)))
+        }
+        Ok(_) | Err(std::env::VarError::NotPresent) => Err(EmbeddingError::model_init(format!(
+            "missing remote embedding API key; set {name}"
+        ))),
+        Err(std::env::VarError::NotUnicode(_)) => Err(EmbeddingError::model_init(format!(
+            "remote embedding API key env var {name} is not valid UTF-8"
+        ))),
+    }
+}
+
 pub(crate) fn resolve_api_key<F>(mut get_var: F) -> Result<String, EmbeddingError>
 where
     F: FnMut(&str) -> Result<String, std::env::VarError>,
 {
-    get_var(API_KEY_ENV)
-        .map(|key| key.trim().to_string())
+    let raw = get_var(API_KEY_ENV)
         .ok()
+        .map(|key| key.trim().to_string())
         .filter(|key| !key.is_empty())
         .ok_or_else(|| {
             EmbeddingError::model_init(format!("missing OpenRouter API key; set {API_KEY_ENV}"))
-        })
+        })?;
+    validate_api_key_secret(API_KEY_ENV, &raw)
 }
 
 #[cfg(test)]

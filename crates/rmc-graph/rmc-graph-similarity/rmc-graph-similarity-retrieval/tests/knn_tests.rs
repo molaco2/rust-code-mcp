@@ -1051,7 +1051,7 @@ async fn score_rows_aligns_shifted_summary_scale_and_keeps_non_callables_raw() {
 
 #[test]
 fn validate_and_cache_query_vector_rejects_wrong_dim_and_non_finite_before_store() {
-    let backend = EmbeddingBackend::from_profile_name("openrouter-voyage-code-4").unwrap();
+    let backend = EmbeddingBackend::from_profile_name("local-gpu-small").unwrap();
     let cache = MemoizedQueryVectorCache::new(MemoryQueryVectors::default());
 
     let bad_dim = validate_and_cache_query_vector(&backend, "q", vec![1.0, 0.0], Some(&cache));

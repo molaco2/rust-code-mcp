@@ -5,7 +5,7 @@ use rmc_workspace_fs::WorkspaceRoot;
 fn bm25_namespace_is_profile_independent() {
     let temp = tempfile::tempdir().unwrap();
     let cpu = EmbeddingBackend::from_profile_name("local-cpu-small").unwrap();
-    let remote = EmbeddingBackend::from_profile_name("openrouter-qwen3-8b").unwrap();
+    let remote = EmbeddingBackend::from_profile_name("local-gpu-small").unwrap();
     let cpu_paths = ProjectPaths::from_directory(temp.path(), &cpu);
     let remote_paths = ProjectPaths::from_directory(temp.path(), &remote);
     assert_eq!(cpu_paths.tantivy_rel, remote_paths.tantivy_rel);
@@ -17,7 +17,7 @@ fn from_workspace_bm25_matches_backend_paths_without_backend() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let workspace = WorkspaceRoot::open(manifest_dir).unwrap().handle();
     let cpu = EmbeddingBackend::from_profile_name("local-cpu-small").unwrap();
-    let remote = EmbeddingBackend::from_profile_name("openrouter-qwen3-8b").unwrap();
+    let remote = EmbeddingBackend::from_profile_name("local-gpu-small").unwrap();
 
     let bm25 = ProjectPaths::from_workspace_bm25(&workspace);
     for expected in [

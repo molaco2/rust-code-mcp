@@ -101,7 +101,7 @@ const WORKSPACE_EXAMPLES: &[&str] = &[
     r#"{"workspace":"/abs/workspace","action":"instructions","target_path":"src/lib.rs"}"#,
     r#"{"workspace":"/abs/workspace","action":"status","view":"compact"}"#,
     r#"{"workspace":"/abs/workspace","action":"prepare","embed_items":false}"#,
-    r#"{"workspace":"/abs/workspace","action":"prepare","embed_items":true,"embedding_profile":"openrouter-voyage-code-4"}"#,
+    r#"{"workspace":"/abs/workspace","action":"prepare","embed_items":true,"embedding_profile":"local-cpu-small"}"#,
     r#"{"workspace":"/abs/workspace","action":"reset","scope":"workspace"}"#,
 ];
 

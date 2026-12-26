@@ -9,10 +9,9 @@
 //! built-in profile registry — lives in [`super::profile`].
 
 use super::error::EmbeddingError;
-use super::identity::EmbeddingIdentity;
-use super::profile::{
-    EmbeddingProfile, FastembedCpuModel, LocalLoaderSpec, QueryPolicy, Qwen3Variant,
-};
+use super::identity::{EmbeddingIdentity, encode_runtime};
+use super::profile::{EmbeddingProfile, FastembedCpuModel, LocalLoaderSpec, QueryPolicy, Qwen3Variant};
+use super::remote_spec::{self, RemoteEndpointSpec};
 use super::util::arc;
 
 /// Cross-crate embedding runtime boundary.
@@ -36,6 +35,7 @@ pub enum EmbeddingRuntime {
     LocalQwen3CandleCuda,
     LocalFastembedOnnxCpu,
     OpenRouter,
+    OpenAiCompatible,
 }
 
 impl Default for EmbeddingBackend {
@@ -84,14 +84,6 @@ impl EmbeddingBackend {
     /// not treat [`Self::model_id`] as a HuggingFace repo (that path 401s).
     pub fn tokenizer_model_id_opt(&self) -> Option<&str> {
         self.profile.tokenizer_model_id.as_deref()
-    }
-
-    /// HuggingFace tokenizer repo id, or the embedding `model_id` when none is
-    /// declared. Prefer [`Self::tokenizer_model_id_opt`] before any network
-    /// tokenizer fetch — a bare OpenAI model id is not a valid HF repo.
-    pub fn tokenizer_model_id(&self) -> &str {
-        self.tokenizer_model_id_opt()
-            .unwrap_or_else(|| self.model_id())
     }
 
     pub fn model_display_name(&self) -> &str {
@@ -157,16 +149,30 @@ impl EmbeddingBackend {
             // BGE general-purpose sentence embeddings sit on a lower
             // similarity scale than instruction-tuned code embeddings.
             Some(LocalLoaderSpec::FastembedCpu(_)) => 0.80,
-            // API models have no local loader. The built-in OpenRouter
-            // Qwen3 model shares the Qwen3 scale; other API models (e.g.
-            // OpenAI text-embedding-3, whose similarity range is markedly
-            // compressed) should be given an explicit threshold until a
-            // value is measured for them.
+            // API models have no local loader; without explicit
+            // `overlap_thresholds` they default to the 0.85 scale.
             None => 0.85,
         }
     }
 
-    /// The measured `duplicate_pairs` edge threshold of this profile, when the profile has one.
+    #[must_use]
+    pub fn is_metered(&self) -> bool {
+        self.remote_spec().map_or(
+            matches!(
+                self.runtime,
+                EmbeddingRuntime::OpenRouter | EmbeddingRuntime::OpenAiCompatible
+            ),
+            RemoteEndpointSpec::is_metered,
+        )
+    }
+
+    #[must_use]
+    pub fn remote_spec(&self) -> Option<&RemoteEndpointSpec> {
+        self.profile.remote.as_ref()
+    }
+
+    /// The measured `duplicate_pairs` edge threshold of this profile, when the
+    /// profile has one.
     pub fn duplicate_pairs_threshold(&self) -> Option<f32> {
         self.profile
             .overlap_thresholds
@@ -182,8 +188,13 @@ impl EmbeddingBackend {
 
     /// Stable string used in cache paths and EMBEDDER_VERSION.
     pub fn identity(&self) -> String {
+        let endpoint = (self.runtime == EmbeddingRuntime::OpenAiCompatible)
+            .then(|| self.remote_spec().and_then(|s| s.endpoint.as_ref()))
+            .flatten()
+            .map(|ep| ep.as_str().to_string());
         EmbeddingIdentity {
             runtime: self.runtime,
+            endpoint,
             model_id: self.model_id().to_string(),
             dim: self.dim(),
             max_len: self.max_len,
@@ -210,41 +221,61 @@ impl EmbeddingBackend {
     /// Used to reconcile the embedder recorded in a vector store's
     /// `metadata.json` with the embedder a search-time caller wants.
     pub fn from_identity(s: &str) -> Result<Self, EmbeddingError> {
-        if s.starts_with("emb;") {
-            return Self::from_v2_identity(s);
+        if !s.starts_with("emb;") {
+            return Err(EmbeddingError::invalid_identity(format!(
+                "unsupported legacy or malformed embedding identity `{s}`; \
+                 expected `emb;v=2;...` (rebuild the index to replace legacy v1 embeddings)"
+            )));
         }
 
-        Self::from_legacy_identity(s)
+        Self::from_v2_identity(s)
     }
 
     fn from_v2_identity(s: &str) -> Result<Self, EmbeddingError> {
         let identity = EmbeddingIdentity::decode(s).map_err(EmbeddingError::invalid_identity)?;
         let query_policy =
             QueryPolicy::decode_tag(&identity.query).map_err(EmbeddingError::invalid_identity)?;
+        if identity.model_id.trim().is_empty()
+            || !(1..=16_384).contains(&identity.dim)
+            || identity.max_len == 0
+        {
+            return Err(EmbeddingError::invalid_identity(format!(
+                "invalid model/dim/max_len bounds in `{s}`"
+            )));
+        }
 
         match identity.runtime {
-            EmbeddingRuntime::OpenRouter => {
-                let mut profile = EmbeddingProfile::built_in_api_for_identity(
-                    EmbeddingRuntime::OpenRouter,
-                    &identity.model_id,
-                )
-                .unwrap_or_else(|| EmbeddingProfile {
-                    name: arc(&format!("openrouter:{}", identity.model_id)),
-                    runtime: EmbeddingRuntime::OpenRouter,
+            EmbeddingRuntime::OpenRouter | EmbeddingRuntime::OpenAiCompatible => {
+                let remote = match identity.endpoint.as_deref() {
+                    Some(raw) => Some(RemoteEndpointSpec {
+                        endpoint: Some(
+                            remote_spec::CanonicalEndpoint::parse(raw, true)
+                                .map_err(|e| EmbeddingError::invalid_identity(e.to_string()))?,
+                        ),
+                        auth: remote_spec::RemoteAuth::None,
+                        dimensions: remote_spec::DimensionWirePolicy::Send,
+                        encoding_format: None,
+                        cost: remote_spec::CostPolicy::Metered,
+                    }),
+                    None => None,
+                };
+                let rt = encode_runtime(identity.runtime);
+                let chunk_hard_max_tokens = 1024.min(identity.max_len);
+                let chunk_target_tokens = 768.min(chunk_hard_max_tokens);
+                let profile = EmbeddingProfile {
+                    name: arc(&format!("{rt}:{}", identity.model_id)),
+                    runtime: identity.runtime,
                     model_id: arc(&identity.model_id),
                     tokenizer_model_id: None,
                     dim: identity.dim,
                     max_len: identity.max_len,
-                    query_policy: query_policy.clone(),
+                    query_policy,
                     overlap_thresholds: None,
-                    chunk_target_tokens: 768,
-                    chunk_hard_max_tokens: 1024,
+                    chunk_target_tokens,
+                    chunk_hard_max_tokens,
                     local_loader: None,
-                });
-                profile.dim = identity.dim;
-                profile.max_len = identity.max_len;
-                profile.query_policy = query_policy;
-                profile.local_loader = None;
+                    remote,
+                };
                 Ok(Self::from_profile(profile))
             }
             runtime => {
@@ -274,114 +305,6 @@ impl EmbeddingBackend {
                 Ok(backend)
             }
         }
-    }
-
-    fn from_legacy_identity(s: &str) -> Result<Self, EmbeddingError> {
-        let parts: Vec<&str> = s.split(':').collect();
-        if parts.len() != 5 {
-            return Err(EmbeddingError::invalid_identity(format!(
-                "expected 5 colon-separated fields, got {}: `{}`",
-                parts.len(),
-                s
-            )));
-        }
-
-        let mut backend = match parts[0] {
-            "fastembed-candle" => {
-                if parts[4] != "v2" {
-                    return Err(EmbeddingError::invalid_identity(format!(
-                        "unsupported identity schema version `{}` in `{}`",
-                        parts[4], s
-                    )));
-                }
-                let variant = match parts[1] {
-                    "Qwen3-Embedding-0.6B" => Qwen3Variant::Embedding0_6B,
-                    "Qwen3-Embedding-4B" => Qwen3Variant::Embedding4B,
-                    "Qwen3-Embedding-8B" => Qwen3Variant::Embedding8B,
-                    other => {
-                        return Err(EmbeddingError::invalid_identity(format!(
-                            "unknown Qwen3 variant `{}` in `{}`",
-                            other, s
-                        )));
-                    }
-                };
-                Self::from_qwen3_variant(variant)
-            }
-            "fastembed-onnx-cpu" => {
-                if parts[4] != "v1" {
-                    return Err(EmbeddingError::invalid_identity(format!(
-                        "unsupported identity schema version `{}` in `{}`",
-                        parts[4], s
-                    )));
-                }
-                match parts[1] {
-                    "BGESmallENV15Q" => Self::from_profile_name("local-cpu-small")?,
-                    other => {
-                        return Err(EmbeddingError::invalid_identity(format!(
-                            "unknown ONNX model `{}` in `{}`",
-                            other, s
-                        )));
-                    }
-                }
-            }
-            "openrouter" => {
-                if parts[4] != "v1" {
-                    return Err(EmbeddingError::invalid_identity(format!(
-                        "unsupported identity schema version `{}` in `{}`",
-                        parts[4], s
-                    )));
-                }
-                match parts[1] {
-                    "qwen/qwen3-embedding-8b" => Self::from_profile_name("openrouter-qwen3-8b")?,
-                    "openai/text-embedding-3-large" => {
-                        Self::from_profile_name("openrouter-text-embedding-3-large")?
-                    }
-                    other => {
-                        return Err(EmbeddingError::invalid_identity(format!(
-                            "unknown OpenRouter model `{}` in `{}`",
-                            other, s
-                        )));
-                    }
-                }
-            }
-            other => {
-                return Err(EmbeddingError::invalid_identity(format!(
-                    "unexpected backend prefix `{}` in `{}`",
-                    other, s
-                )));
-            }
-        };
-
-        let dim_str = parts[2].strip_prefix("dim").ok_or_else(|| {
-            EmbeddingError::invalid_identity(format!("missing `dim` prefix in `{}`", s))
-        })?;
-        let dim: usize = dim_str.parse().map_err(|e| {
-            EmbeddingError::invalid_identity(format!(
-                "failed to parse dim `{}` in `{}`: {}",
-                dim_str, s, e
-            ))
-        })?;
-        if dim != backend.dim() {
-            return Err(EmbeddingError::invalid_identity(format!(
-                "dim `{}` does not match profile `{}` (expected {}) in `{}`",
-                dim,
-                backend.profile.name(),
-                backend.dim(),
-                s
-            )));
-        }
-
-        let max_str = parts[3].strip_prefix("max").ok_or_else(|| {
-            EmbeddingError::invalid_identity(format!("missing `max` prefix in `{}`", s))
-        })?;
-        backend.max_len = max_str.parse().map_err(|e| {
-            EmbeddingError::invalid_identity(format!(
-                "failed to parse max_len `{}` in `{}`: {}",
-                max_str, s, e
-            ))
-        })?;
-
-        Ok(backend)
     }
 }
 

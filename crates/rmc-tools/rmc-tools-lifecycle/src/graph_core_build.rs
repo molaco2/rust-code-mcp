@@ -5,13 +5,12 @@ use std::sync::Arc;
 
 use rmc_engine_embeddings::{EmbeddingGenerator, EmbeddingProviderUsage};
 use rmc_graph_model::{NodeId, NodeKind};
-use rmc_graph_similarity::{
-    embed_prepared_embeddings, prepare_embeddings_for, write_embedding_cache,
-};
+use rmc_graph_similarity::{embed_prepared_embeddings, prepare_embeddings_for, write_embedding_cache};
 use rmc_graph_store::OpenedSnapshot;
 use rmc_runtime::RuntimeState;
-use rmc_runtime::project_paths::resolve_embedding_backend_for_mcp;
-use rmcp::{ErrorData as McpError, model::CallToolResult};
+use rmc_runtime::project_paths::resolve_embedding_backend_with_registry;
+use rmcp::ErrorData as McpError;
+use rmcp::model::CallToolResult;
 use serde::Serialize;
 
 use crate::params::BuildHypergraphParams;
@@ -321,6 +320,11 @@ pub async fn build_hypergraph(
             None,
         )
     })?;
+    let backend = resolve_embedding_backend_with_registry(
+        runtime.profile_registry(),
+        params.embedding_profile.as_deref(),
+    )
+    .map_err(|msg| McpError::invalid_params(msg, None))?;
 
     // 4d (§1.6/§7-F) + §3.5 single coordinator: the runtime owns the workspace lock AND the warm
     // `EditSession`s, so take the workspace exclusive lock after admission and before build work. A
@@ -364,7 +368,7 @@ pub async fn build_hypergraph(
     let runtime = runtime.clone();
     workspace_lock
         .run_owned(move |workspace_lock| async move {
-            build_hypergraph_locked(params, &runtime, workspace, workspace_lock).await
+            build_hypergraph_locked(params, backend, &runtime, workspace, workspace_lock).await
         })
         .await
         .map_err(|e| McpError::internal_error(format!("build_hypergraph task failed: {e}"), None))?
@@ -372,6 +376,7 @@ pub async fn build_hypergraph(
 
 async fn build_hypergraph_locked(
     params: BuildHypergraphParams,
+    backend: rmc_engine_embeddings::EmbeddingBackend,
     runtime: &RuntimeState,
     workspace: rmc_workspace_fs::WorkspaceFs,
     workspace_lock: rmc_runtime::WorkspaceLockGuard,
@@ -418,7 +423,6 @@ async fn build_hypergraph_locked(
         return Err(internal_error("workspace journal preflight")(error));
     }
     let embed_items = params.embed_items.unwrap_or(false);
-    let embedding_profile = params.embedding_profile.clone();
 
     // The host policy (never a request parameter) supplies the plan source; no prior build is needed.
     // Pass the already-held writer lease so process-free source refresh never re-acquires it.
@@ -556,11 +560,6 @@ async fn build_hypergraph_locked(
                         None,
                     )
                 })?;
-                let backend = resolve_embedding_backend_for_mcp(
-                    embedding_profile.as_deref(),
-                    workspace.admitted_label(),
-                )
-                .map_err(|msg| McpError::invalid_params(msg, None))?;
                 let generator = EmbeddingGenerator::with_backend(backend.clone()).map_err(|e| {
                     McpError::invalid_params(
                         format!("Failed to initialize embedding generator: {e}"),

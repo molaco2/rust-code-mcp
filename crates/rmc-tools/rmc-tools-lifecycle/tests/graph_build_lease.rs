@@ -61,3 +61,48 @@ async fn legacy_graph_build_refuses_writer_lease_before_cargo_resolution() -> an
     assert!(rmc_graph_store::current_graph_id(&store)?.is_none());
     Ok(())
 }
+
+#[tokio::test]
+async fn workspace_prepare_and_status_reject_unknown_profile_before_graph_build()
+-> anyhow::Result<()> {
+    use rmc_tools_lifecycle::params::WorkspaceParams;
+    use rmc_tools_lifecycle::runtime::RuntimeToolSurfaceStatus as Surf;
+    use rmc_tools_lifecycle::workspace::workspace as run_workspace;
+    use rmcp::model::ErrorCode;
+    use serde_json::{Value, json};
+
+    let dir = tempfile::tempdir()?;
+    let base = dir.path().canonicalize()?;
+    let (ws_path, art_path) = (base.join("ws"), base.join("art"));
+    std::fs::create_dir_all(ws_path.join("src"))?;
+    std::fs::create_dir(&art_path)?;
+    let manifest = "[package]\nname=\"m2\"\nversion=\"0.0.0\"\nedition=\"2021\"\n";
+    std::fs::write(ws_path.join("Cargo.toml"), manifest)?;
+    std::fs::write(ws_path.join("src/lib.rs"), "pub fn v() -> u32 { 1 }\n")?;
+    let runtime = RuntimeState::standalone_legacy_cargo(ArtifactRoot::open(&art_path)?)?;
+    let ws = ws_path.display().to_string();
+    let call = |raw: Value| {
+        let params: WorkspaceParams = serde_json::from_value(raw).unwrap();
+        run_workspace(params, &runtime, |_| {
+            Ok(Surf::new(String::new(), Vec::new(), Vec::new()))
+        })
+    };
+
+    let st = call(json!({"action": "status", "embedding_profile": "bad"}))
+        .await
+        .unwrap_err();
+    assert_eq!(st.code, ErrorCode::INVALID_PARAMS);
+    for (tgt, emb) in [("hypergraph", false), ("hypergraph", true), ("all", false)] {
+        let req = json!({"action": "prepare", "workspace": ws, "target": tgt, "embed_items": emb, "embedding_profile": "bad"});
+        assert_eq!(call(req).await.unwrap_err().code, ErrorCode::INVALID_PARAMS);
+    }
+    let store = runtime.workspace_graph_store(&WorkspaceRoot::open(&ws_path)?.handle())?;
+    assert!(rmc_graph_store::current_graph_id(&store)?.is_none());
+
+    let bm25_req =
+        json!({"action": "prepare", "workspace": ws, "target": "bm25", "embedding_profile": "bad"});
+    let bm25 = call(bm25_req).await?;
+    let body: Value = serde_json::from_str(&bm25.content[0].as_text().unwrap().text)?;
+    assert_eq!(body["bm25"]["ignored_params"], json!(["embedding_profile"]));
+    Ok(())
+}

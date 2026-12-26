@@ -34,6 +34,12 @@ fn each_flag_is_accepted_alone_with_either_value_form() {
         serve(&["--unit-inputs=/dir"]).unit_inputs,
         Some(PathBuf::from("/dir"))
     );
+    for a in [
+        &["--embedding-profiles", "/p"][..],
+        &["--embedding-profiles=/p"],
+    ] {
+        assert_eq!(serve(a).embedding_profiles, Some("/p".into()));
+    }
     assert!(serve(&["--legacy-cargo"]).legacy_cargo);
 }
 
@@ -71,6 +77,9 @@ fn missing_values_repeats_and_unknown_arguments_are_usage_errors() {
         &["--artifact-root"][..],
         &["--unit-inputs"][..],
         &["--unit-inputs="][..],
+        &["--embedding-profiles"][..],
+        &["--embedding-profiles="][..],
+        &["--embedding-profiles", "/a", "--embedding-profiles", "/b"][..],
         &["--artifact-root", "/a", "--artifact-root", "/b"][..],
         &["--legacy-cargo", "--legacy-cargo"][..],
         &["--legacy-cargo=1"][..],
@@ -90,8 +99,11 @@ fn help_prints_the_usage_text() {
         "--artifact-root",
         "--unit-inputs",
         "--legacy-cargo",
+        "--embedding-profiles",
         "RMC_UNIT_INPUTS",
         "RMC_LEGACY_CARGO",
+        EMBEDDING_PROFILES_ENV,
+        "embedding_profiles.toml",
         "rmc-input-capture",
     ] {
         assert!(USAGE.contains(flag), "usage omits {flag}");

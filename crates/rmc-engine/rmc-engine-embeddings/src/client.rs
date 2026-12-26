@@ -5,8 +5,8 @@ use crate::batch::{
     restore_original_embedding_order,
 };
 use crate::config::{
-    BASE_URL_ENV, DEFAULT_BASE_URL, OpenRouterRuntimeConfig, api_key_from_env,
-    openrouter_runtime_config_from_env,
+    ApiKey, BASE_URL_ENV, DEFAULT_BASE_URL, OpenRouterEncodingFormat, OpenRouterRuntimeConfig,
+    resolve_api_key, resolve_openrouter_runtime_config, resolve_remote_auth,
 };
 use crate::metrics::{
     OpenRouterMetricsHandle, OpenRouterRequestMetrics, log_openrouter_request_metrics,
@@ -20,70 +20,116 @@ use crate::retry::{
 };
 use crate::{Embedding, EmbeddingError, EmbeddingTokenCounter};
 use futures::stream::{self, StreamExt};
-use rmc_engine_embedding_types::backend::{EmbeddingBackend, EmbeddingRuntime};
+use rmc_engine_embedding_types::{
+    DimensionWirePolicy, EmbeddingBackend, EmbeddingRuntime, EncodingFormat, QueryPolicy,
+};
 use std::collections::VecDeque;
+use std::env::VarError;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub(crate) struct OpenRouterEmbedder {
     client: reqwest::Client,
-    api_key: String,
+    api_key: Option<ApiKey>,
     base_url: String,
     model: String,
     dim: usize,
-    document_input_type: String,
-    query_input_type: String,
+    query_policy: QueryPolicy,
+    dimensions_policy: DimensionWirePolicy,
+    encoding_format: EncodingFormat,
+    send_provider_prefs: bool,
+    provider_label: &'static str,
     config: OpenRouterRuntimeConfig,
     token_counter: Option<EmbeddingTokenCounter>,
 }
 
 impl OpenRouterEmbedder {
     pub(crate) fn new(backend: &EmbeddingBackend) -> Result<Self, EmbeddingError> {
-        if backend.runtime != EmbeddingRuntime::OpenRouter {
-            return Err(EmbeddingError::model_init(format!(
-                "embedding profile `{}` is not an OpenRouter profile",
-                backend.profile.name()
-            )));
-        }
+        Self::new_with_env(backend, |key| std::env::var(key))
+    }
 
-        let api_key = api_key_from_env()?;
-        let (document_input_type, query_input_type) =
-            backend.profile.query_policy.input_types().ok_or_else(|| {
+    fn new_with_env<F>(backend: &EmbeddingBackend, mut get_var: F) -> Result<Self, EmbeddingError>
+    where
+        F: FnMut(&str) -> Result<String, VarError>,
+    {
+        let (send_provider_prefs, provider_label) = match backend.runtime {
+            EmbeddingRuntime::OpenRouter => (true, "OpenRouter"),
+            EmbeddingRuntime::OpenAiCompatible => (false, "OpenAI-compatible"),
+            _ => {
+                return Err(EmbeddingError::model_init(format!(
+                    "embedding profile `{}` is not a remote HTTP profile",
+                    backend.profile.name()
+                )));
+            }
+        };
+        let config = resolve_openrouter_runtime_config(&mut get_var);
+        let spec = backend.remote_spec();
+        let spec_url = spec
+            .and_then(|s| s.endpoint.as_ref())
+            .map(|e| e.as_str().to_owned());
+        let base_url = if send_provider_prefs {
+            get_var(BASE_URL_ENV)
+                .ok()
+                .filter(|u| !u.trim().is_empty())
+                .or(spec_url)
+                .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
+        } else {
+            spec_url.ok_or_else(|| {
                 EmbeddingError::model_init(format!(
-                    "embedding profile `{}` does not define OpenRouter input_type values",
+                    "embedding profile `{}` requires an endpoint URL",
                     backend.profile.name()
                 ))
-            })?;
-        let base_url = std::env::var(BASE_URL_ENV)
-            .unwrap_or_else(|_| DEFAULT_BASE_URL.to_string())
-            .trim_end_matches('/')
-            .to_string();
+            })?
+        };
+        let base_url = base_url.trim().trim_end_matches('/').to_string();
+        let api_key = match spec {
+            Some(spec) => resolve_remote_auth(&spec.auth, &mut get_var)?,
+            None => Some(ApiKey::new(resolve_api_key(&mut get_var)?)),
+        };
+        let dimensions_policy = spec.map_or(DimensionWirePolicy::Send, |s| s.dimensions);
+        let default_encoding = if send_provider_prefs {
+            match config.encoding_format {
+                OpenRouterEncodingFormat::Float => EncodingFormat::Float,
+                OpenRouterEncodingFormat::Base64 => EncodingFormat::Base64,
+            }
+        } else {
+            EncodingFormat::Omit
+        };
+        let encoding_format = spec
+            .and_then(|s| s.encoding_format)
+            .unwrap_or(default_encoding);
         let model = backend.model_id().to_string();
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(120))
             .build()
             .map_err(|e| EmbeddingError::model_init(e.to_string()))?;
-        let config = openrouter_runtime_config_from_env();
         let token_counter = match EmbeddingTokenCounter::from_backend(backend) {
             Ok(counter) if counter.is_local_estimate() => {
                 tracing::info!(
                     max_len = counter.max_len(),
                     profile = backend.profile.name(),
-                    "OpenRouter using local cl100k-style token estimate (no HuggingFace tokenizer HTTP)"
+                    "{provider_label} using local cl100k-style token estimate (no HuggingFace tokenizer HTTP)"
                 );
                 Some(counter)
             }
             Ok(counter) => {
                 tracing::info!(
                     max_len = counter.max_len(),
-                    "OpenRouter token counter initialized"
+                    "{provider_label} token counter initialized"
                 );
                 Some(counter)
+            }
+            Err(_) if backend.tokenizer_model_id_opt().is_none() => {
+                tracing::debug!(
+                    profile = backend.profile.name(),
+                    "{provider_label} profile has no tokenizer_model_id; remote batches will use text-length estimates"
+                );
+                None
             }
             Err(err) => {
                 tracing::warn!(
                     error = %err,
-                    "OpenRouter token counter unavailable; remote batches will use text-length estimates"
+                    "{provider_label} token counter unavailable; remote batches will use text-length estimates"
                 );
                 None
             }
@@ -93,9 +139,9 @@ impl OpenRouterEmbedder {
             max_batch_inputs = config.max_batch_inputs,
             max_batch_tokens = config.max_batch_tokens,
             concurrency = config.concurrency,
-            encoding_format = config.encoding_format.as_str(),
-            provider_preferences = config.provider.is_some(),
-            "OpenRouter embedding runtime configured"
+            encoding_format = encoding_format.as_wire_str().unwrap_or("omit"),
+            provider_preferences = send_provider_prefs && config.provider.is_some(),
+            "{provider_label} embedding runtime configured"
         );
 
         Ok(Self {
@@ -104,8 +150,11 @@ impl OpenRouterEmbedder {
             base_url,
             model,
             dim: backend.dim(),
-            document_input_type: document_input_type.to_string(),
-            query_input_type: query_input_type.to_string(),
+            query_policy: backend.profile.query_policy.clone(),
+            dimensions_policy,
+            encoding_format,
+            send_provider_prefs,
+            provider_label,
             config,
             token_counter,
         })
@@ -119,15 +168,24 @@ impl OpenRouterEmbedder {
         &self,
         texts: Vec<String>,
     ) -> Result<EmbeddingRun, EmbeddingError> {
-        self.embed_with_split(texts, &self.document_input_type)
-            .await
+        let input_type = self.query_policy.input_types().map(|(doc, _)| doc);
+        self.embed_with_split(texts, input_type).await
     }
 
     pub(crate) async fn embed_queries(
         &self,
         texts: Vec<String>,
     ) -> Result<EmbeddingRun, EmbeddingError> {
-        self.embed_with_split(texts, &self.query_input_type).await
+        let texts = if matches!(self.query_policy, QueryPolicy::InstructionPrefix(_)) {
+            texts
+                .iter()
+                .map(|t| self.query_policy.format_query(t))
+                .collect()
+        } else {
+            texts
+        };
+        let input_type = self.query_policy.input_types().map(|(_, query)| query);
+        self.embed_with_split(texts, input_type).await
     }
 
     fn plan_remote_batches(&self, texts: Vec<String>) -> Vec<OpenRouterInputBatch> {
@@ -162,7 +220,7 @@ impl OpenRouterEmbedder {
     async fn embed_with_split(
         &self,
         texts: Vec<String>,
-        input_type: &str,
+        input_type: Option<&str>,
     ) -> Result<EmbeddingRun, EmbeddingError> {
         if texts.is_empty() {
             // No request was issued, so the run spent nothing.
@@ -200,7 +258,8 @@ impl OpenRouterEmbedder {
                         ordered_embeddings.len(),
                     );
                     return Err(EmbeddingError::embed_failed(format!(
-                        "OpenRouter rejected a single embedding input as too large: {msg}"
+                        "{} rejected a single embedding input as too large: {msg}",
+                        self.provider_label
                     )));
                 }
                 Err(OpenRouterBatchError::Fatal(msg)) => {
@@ -235,7 +294,7 @@ impl OpenRouterEmbedder {
     async fn request_batch_with_split(
         &self,
         batch: OpenRouterInputBatch,
-        input_type: &str,
+        input_type: Option<&str>,
         metrics: OpenRouterMetricsHandle,
     ) -> Result<Vec<(usize, Embedding)>, OpenRouterBatchError> {
         let mut ordered_embeddings = Vec::with_capacity(batch.len());
@@ -279,31 +338,37 @@ impl OpenRouterEmbedder {
     async fn request_batch(
         &self,
         texts: &[String],
-        input_type: &str,
+        input_type: Option<&str>,
         estimated_tokens: usize,
         metrics: OpenRouterMetricsHandle,
     ) -> Result<Vec<Embedding>, OpenRouterBatchError> {
+        let provider = if self.send_provider_prefs {
+            self.config.provider.as_ref()
+        } else {
+            None
+        };
         let request = EmbeddingRequest {
             model: &self.model,
             input: texts,
-            encoding_format: self.config.encoding_format.as_str(),
-            dimensions: self.dim,
+            encoding_format: self.encoding_format.as_wire_str(),
+            dimensions: (self.dimensions_policy == DimensionWirePolicy::Send).then_some(self.dim),
             input_type,
-            provider: self.config.provider.as_ref(),
+            provider,
         };
 
         let mut last_retryable = None;
         for attempt in 0..=MAX_RETRIES {
             let request_index = metrics.lock().unwrap().start_request();
             let request_start = Instant::now();
-            let response = self
+            let mut req = self
                 .client
                 .post(&self.base_url)
-                .bearer_auth(&self.api_key)
                 .header("Content-Type", "application/json")
-                .json(&request)
-                .send()
-                .await;
+                .json(&request);
+            if let Some(api_key) = self.api_key.as_ref() {
+                req = req.bearer_auth(api_key.as_str());
+            }
+            let response = req.send().await;
 
             match response {
                 Ok(response) if response.status().is_success() => {
@@ -328,7 +393,8 @@ impl OpenRouterEmbedder {
                             "OpenRouter embedding response body read failed"
                         );
                         OpenRouterBatchError::Fatal(format!(
-                            "OpenRouter response body read failed after {status}: {e}"
+                            "{} response body read failed after {status}: {e}",
+                            self.provider_label
                         ))
                     })?;
                     let latency = request_start.elapsed();
@@ -409,7 +475,8 @@ impl OpenRouterEmbedder {
                         "OpenRouter embedding request failed"
                     );
                     let msg = format!(
-                        "OpenRouter embeddings request failed with HTTP {status}: {}",
+                        "{} embeddings request failed with HTTP {status}: {}",
+                        self.provider_label,
                         body_snippet(&body)
                     );
                     if is_payload_too_large(status, &body) {
@@ -442,7 +509,7 @@ impl OpenRouterEmbedder {
                         "OpenRouter embedding request transport failed"
                     );
                     metrics.lock().unwrap().record_retry();
-                    last_retryable = Some(format!("OpenRouter request failed: {err}"));
+                    last_retryable = Some(format!("{} request failed: {err}", self.provider_label));
                     sleep_for_retry(attempt).await;
                     continue;
                 }
@@ -465,14 +532,19 @@ impl OpenRouterEmbedder {
                         "OpenRouter embedding request transport failed"
                     );
                     return Err(OpenRouterBatchError::Fatal(format!(
-                        "OpenRouter request failed: {err}"
+                        "{} request failed: {err}",
+                        self.provider_label
                     )));
                 }
             }
         }
 
-        Err(OpenRouterBatchError::Fatal(
-            last_retryable.unwrap_or_else(|| "OpenRouter request failed".to_string()),
-        ))
+        Err(OpenRouterBatchError::Fatal(last_retryable.unwrap_or_else(
+            || format!("{} request failed", self.provider_label),
+        )))
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/client-tests.rs"]
+mod tests;

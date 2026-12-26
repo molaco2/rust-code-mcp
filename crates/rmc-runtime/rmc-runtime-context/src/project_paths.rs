@@ -1,6 +1,6 @@
 //! Workspace identity and embedding-profile resolution shared by runtime callers.
 
-use rmc_engine_embeddings::{EmbeddingBackend, resolve_profile};
+pub use rmc_engine_embeddings::{EmbeddingBackend, ProfileRegistry};
 use rmc_indexing::indexing::IndexingProjectPaths;
 use rmc_workspace_fs::{ArtifactRel, WorkspaceFs};
 use std::path::Path;
@@ -25,17 +25,26 @@ impl From<IndexingProjectPaths> for ProjectPaths {
     }
 }
 
-/// Resolve an explicit embedding profile name or fall back to the server's automatic profile.
-pub fn resolve_embedding_backend_for_mcp(
+/// Resolve an explicit embedding profile name through `registry` or fall back
+/// to the server's automatic profile.
+pub fn resolve_embedding_backend_with_registry(
+    registry: &ProfileRegistry,
     embedding_profile: Option<&str>,
-    directory: &Path,
 ) -> Result<EmbeddingBackend, String> {
     if let Some(profile) = embedding_profile {
-        return Ok(EmbeddingBackend::from_profile(resolve_profile(
-            profile, directory,
-        )?));
+        let resolved = registry.resolve(profile).map_err(|err| err.to_string())?;
+        return Ok(EmbeddingBackend::from_profile(resolved));
     }
     Ok(crate::defaults::automatic_embedding_backend())
+}
+
+/// Resolve an explicit embedding profile name or fall back to the server's
+/// automatic profile.
+pub fn resolve_embedding_backend_for_mcp(
+    embedding_profile: Option<&str>,
+    _directory: &Path,
+) -> Result<EmbeddingBackend, String> {
+    resolve_embedding_backend_with_registry(&ProfileRegistry::default(), embedding_profile)
 }
 
 impl ProjectPaths {

@@ -825,7 +825,7 @@ async fn prepare_all_embed_items_true_omits_bm25_ignored_embedding_profile() {
             "action": "prepare",
             "target": target,
             "embed_items": embed_items,
-            "embedding_profile": "openrouter-voyage-code-4",
+            "embedding_profile": "local-cpu-small",
         }))
         .unwrap();
         let body = result_json(&workspace(params, &runtime, empty_surface).await.unwrap());

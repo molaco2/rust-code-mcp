@@ -12,9 +12,9 @@ fn serializes_provider_preferences_only_when_configured() {
     let request = EmbeddingRequest {
         model: "qwen/qwen3-embedding-8b",
         input: &input,
-        encoding_format: "float",
-        dimensions: 4096,
-        input_type: "search_document",
+        encoding_format: Some("float"),
+        dimensions: Some(4096),
+        input_type: Some("search_document"),
         provider: Some(&provider),
     };
 

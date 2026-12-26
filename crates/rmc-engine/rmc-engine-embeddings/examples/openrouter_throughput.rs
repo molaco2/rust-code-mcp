@@ -20,6 +20,7 @@
 //! must be set. One JSON line goes to stdout.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use rmc_engine_embeddings::{
@@ -27,8 +28,18 @@ use rmc_engine_embeddings::{
     openrouter_runtime_config,
 };
 
-const PROFILE: &str = "openrouter-voyage-code-4";
 const SKIPPED_DIRS: &[&str] = &["target", ".git", ".jj", ".direnv", "node_modules"];
+
+fn voyage_benchmark_backend() -> Result<EmbeddingBackend, String> {
+    EmbeddingBackend::from_identity(
+        "emb;v=2;rt=openrouter;model=voyageai/voyage-code-4;dim=1024;max=32000;query=input-type:document:query",
+    )
+    .map(|mut b| {
+        b.profile.tokenizer_model_id = Some(Arc::from("voyageai/voyage-code-4"));
+        b
+    })
+    .map_err(|e| e.to_string())
+}
 
 struct Args {
     workspace: PathBuf,
@@ -133,7 +144,7 @@ async fn embed(
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = parse_args()?;
     let texts = corpus(&args)?;
-    let backend = EmbeddingBackend::from_profile_name(PROFILE)?;
+    let backend = voyage_benchmark_backend()?;
     let config = openrouter_runtime_config();
     let counter = EmbeddingTokenCounter::from_backend(&backend)?;
     let count_start = Instant::now();

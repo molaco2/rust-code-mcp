@@ -24,14 +24,16 @@ fn absent_config_uses_defaults_and_profile_aliases() {
     let tmp = test_root();
     let xdg = tmp.path().to_string_lossy().into_owned();
     let env = |k: &str| (k == "XDG_CONFIG_HOME").then(|| xdg.clone());
+    let def = load_and_resolve(&GlobalOpts::default(), tmp.path(), &env).expect("defaults");
+    assert_eq!(def.timeout, Duration::from_secs(300));
+    assert_eq!(def.profile, None);
+    assert_eq!(def.profile_source, ValueSource::Default);
     let global = GlobalOpts {
         embedding_profile: Some("local-cpu".to_owned()),
         ..GlobalOpts::default()
     };
-    let res = load_and_resolve(&global, tmp.path(), &env).expect("resolve defaults");
-    assert_eq!(res.timeout, Duration::from_secs(300));
+    let res = load_and_resolve(&global, tmp.path(), &env).expect("resolve alias");
     assert_eq!(res.profile.as_deref(), Some("local-cpu-small"));
-    assert_eq!(resolve_profile_alias("voyage"), "openrouter-voyage-code-4");
 }
 
 #[test]
@@ -91,23 +93,21 @@ fn unknown_and_trust_keys_are_rejected() {
 #[test]
 fn all_profile_aliases_and_no_embedding_profile_override_work() {
     let pairs = [
-        ("voyage", "openrouter-voyage-code-4"),
         ("local-cpu", "local-cpu-small"),
         ("cpu", "local-cpu-small"),
         ("local-gpu", "local-gpu-small"),
         ("gpu", "local-gpu-small"),
         ("qwen4", "local-qwen3-4b"),
         ("qwen8", "local-qwen3-8b"),
-        ("openrouter-qwen8", "openrouter-qwen3-8b"),
-        ("oai", "openrouter-text-embedding-3-large"),
-        ("openai", "openrouter-text-embedding-3-large"),
-        ("custom-prof", "custom-prof"),
     ];
     for (alias, want) in pairs {
         assert_eq!(resolve_profile_alias(alias), want);
     }
+    for custom in ["voyage", "openrouter-qwen8", "oai", "openai", "custom-prof"] {
+        assert_eq!(resolve_profile_alias(custom), custom);
+    }
     let tmp = test_root();
-    write_cfg(tmp.path(), r#"{"profile":"voyage","persist_queries":true}"#);
+    write_cfg(tmp.path(), r#"{"profile":"custom","persist_queries":true}"#);
     let xdg = tmp.path().to_string_lossy().into_owned();
     let env = |k: &str| (k == "XDG_CONFIG_HOME").then(|| xdg.clone());
     let global = GlobalOpts {

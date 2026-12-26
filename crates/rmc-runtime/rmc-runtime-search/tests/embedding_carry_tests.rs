@@ -7,8 +7,21 @@ use rmc_graph_store::{open_current, persist_complete_synthetic_model, test_graph
 
 const VOYAGE: &str = "openrouter-voyage-code-4";
 
-/// A workspace and an artifact root below this repository's `target/`, never the system
-/// temporary folder; both go when the guard drops.
+fn voyage_registry() -> (ProfileRegistry, EmbeddingBackend) {
+    let mut profile = rmc_engine_embeddings::EmbeddingProfile::parse("local-gpu-small").unwrap();
+    profile.name = std::sync::Arc::from(VOYAGE);
+    profile.runtime = rmc_engine_embeddings::EmbeddingRuntime::OpenRouter;
+    profile.model_id = std::sync::Arc::from("voyageai/voyage-code-4");
+    profile.local_loader = None;
+    let backend = EmbeddingBackend::from_profile(profile.clone());
+    (
+        ProfileRegistry::from_custom(vec![profile]).unwrap(),
+        backend,
+    )
+}
+
+/// A workspace and an artifact root below this repository's `target/`, never
+/// the system temporary folder; both go when the guard drops.
 fn roots() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
     let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../target/runtime-search-carry-tests");
@@ -67,7 +80,7 @@ fn a_new_snapshot_gets_the_unchanged_vectors_with_no_provider_and_counts_the_mis
     let (_dir, workspace, artifacts) = roots();
     let store = test_graph_store(&artifacts, &workspace).unwrap();
     let fingerprint = rmc_graph_store::compute_fingerprint(&store.workspace()).unwrap();
-    let backend = EmbeddingBackend::from_profile_name(VOYAGE).unwrap();
+    let (registry, backend) = voyage_registry();
     let version = backend.identity();
 
     // Snapshot A: `crate::answer` gets a vector, as an embedding warm-up stores it.
@@ -110,7 +123,7 @@ fn a_new_snapshot_gets_the_unchanged_vectors_with_no_provider_and_counts_the_mis
         "a new graph id starts with an empty cache"
     );
 
-    let reports = carry_embeddings_forward(&second, &embedders, &|| false);
+    let reports = carry_embeddings_forward(&second, &embedders, &registry, &|| false);
     assert_eq!(reports.len(), 1, "{reports:?}");
     let report = &reports[0];
     assert_eq!(report.embedding_profile.as_deref(), Some(VOYAGE));
@@ -120,8 +133,9 @@ fn a_new_snapshot_gets_the_unchanged_vectors_with_no_provider_and_counts_the_mis
     assert_eq!(report.missing_units, 2, "{report:?}");
     assert_eq!(report.missing_items, 1, "{report:?}");
 
-    // The carried vectors are in the new cache now: a second pass finds them cached.
-    let again = carry_embeddings_forward(&second, &embedders, &|| false);
+    // The carried vectors are in the new cache now: a second pass finds them
+    // cached.
+    let again = carry_embeddings_forward(&second, &embedders, &registry, &|| false);
     assert_eq!(again[0].cached_units, 2, "{again:?}");
     assert_eq!(again[0].carried_over_units, 0, "{again:?}");
     assert_eq!(again[0].missing_units, 2, "{again:?}");
@@ -134,21 +148,16 @@ fn no_stored_embedder_or_a_cancel_carries_nothing() {
     let fingerprint = rmc_graph_store::compute_fingerprint(&store.workspace()).unwrap();
     persist_complete_synthetic_model(&store, &fingerprint, &model(&workspace, false)).unwrap();
     let snapshot = open_current(&store).unwrap().expect("snapshot");
-    assert!(carry_embeddings_forward(&snapshot, &BTreeSet::new(), &|| false).is_empty());
-    let version = EmbeddingBackend::from_profile_name(VOYAGE)
-        .unwrap()
-        .identity();
+    let reg = ProfileRegistry::default();
+    assert!(carry_embeddings_forward(&snapshot, &BTreeSet::new(), &reg, &|| false).is_empty());
+    let version = voyage_registry().1.identity();
     assert!(
-        carry_embeddings_forward(&snapshot, &BTreeSet::from([version]), &|| true).is_empty(),
+        carry_embeddings_forward(&snapshot, &BTreeSet::from([version]), &reg, &|| true).is_empty(),
         "a cancelled carry stops before the first embedder"
     );
+    let bogus = BTreeSet::from(["not-an-identity".to_string()]);
     assert!(
-        carry_embeddings_forward(
-            &snapshot,
-            &BTreeSet::from(["not-an-identity".to_string()]),
-            &|| false
-        )
-        .is_empty(),
+        carry_embeddings_forward(&snapshot, &bogus, &reg, &|| false).is_empty(),
         "an unknown identity is skipped"
     );
 }

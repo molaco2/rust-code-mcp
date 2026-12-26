@@ -33,7 +33,7 @@ pub(crate) struct GlobalOpts {
     /// Artifact storage directory passed to the server.
     #[arg(long, global = true, env = "RMC_ARTIFACT_ROOT", value_hint = ValueHint::DirPath)]
     pub(crate) artifact_root: Option<PathBuf>,
-    /// Embedding profile name or alias (`voyage`, `local-cpu`, `local-gpu`).
+    /// Embedding profile name or local alias (`local-cpu`, `local-gpu`).
     #[arg(
         long,
         global = true,

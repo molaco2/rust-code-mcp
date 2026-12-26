@@ -74,10 +74,10 @@
             ORT_DYLIB_PATH = ortDylibPath;
 
             shellHook = ''
-              echo "rust-code-mcp dev shell (OpenRouter API + CPU ONNX fallback)"
+              echo "rust-code-mcp dev shell (offline local-cpu-small ONNX default + custom remote profiles)"
               echo "  build:     cargo build --release --locked -p rust-code-mcp -p rmc-cli"
               echo "  with edit: cargo build --release --locked -p rust-code-mcp --features rust-edit"
-              echo "  semantic:  export OPENROUTER_API_KEY=... (recommended: openrouter-voyage-code-4)"
+              echo "  profiles:  ~/.config/rust-code-mcp/embedding_profiles.toml (openrouter / openai-compatible)"
             '';
           }
           // (

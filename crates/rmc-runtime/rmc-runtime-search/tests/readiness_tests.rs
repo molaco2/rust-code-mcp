@@ -417,15 +417,36 @@ fn discover_missing_policy_auto_embeds_local_and_cost_gates_openrouter() {
         discover_missing_policy(&local_gpu),
         MissingPolicy::Auto { max_missing } if max_missing == MAX_AUTO_EMBED
     ));
-    for remote in [
-        "openrouter-voyage-code-4",
-        "openrouter-qwen3-8b",
-        "openrouter-text-embedding-3-large",
+    use rmc_engine_embeddings::{self as emb, CostPolicy as C, EmbeddingRuntime as R};
+    for (rt, url, cost, expect_cached_only) in [
+        (R::OpenRouter, None, C::Metered, true),
+        (
+            R::OpenAiCompatible,
+            Some("https://api.example.com/v1"),
+            C::Metered,
+            true,
+        ),
+        (
+            R::OpenAiCompatible,
+            Some("http://127.0.0.1:11434/v1"),
+            C::Unmetered,
+            false,
+        ),
     ] {
-        let backend = EmbeddingBackend::from_profile_name(remote).unwrap();
-        assert!(
-            matches!(discover_missing_policy(&backend), MissingPolicy::CachedOnly),
-            "{remote} must stay cost-gated (CachedOnly)"
+        let mut p = emb::EmbeddingProfile::parse("local-gpu-small").unwrap();
+        p.runtime = rt;
+        p.local_loader = None;
+        p.remote = url.map(|raw| emb::RemoteEndpointSpec {
+            endpoint: Some(emb::CanonicalEndpoint::parse(raw, true).unwrap()),
+            auth: emb::RemoteAuth::None,
+            dimensions: emb::DimensionWirePolicy::Omit,
+            encoding_format: None,
+            cost,
+        });
+        let policy = discover_missing_policy(&EmbeddingBackend::from_profile(p));
+        assert_eq!(
+            matches!(policy, MissingPolicy::CachedOnly),
+            expect_cached_only
         );
     }
 }

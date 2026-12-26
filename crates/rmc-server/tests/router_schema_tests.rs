@@ -538,7 +538,7 @@ async fn knn_5_4_tool_schema_discover_documents_match_strength_and_bands() {
         .expect("data.candidates[].match.strength doc");
     for needle in [
         "strong | related | weak",
-        "openrouter-voyage-code-4",
+        "overlap_thresholds",
         "0.93",
         "0.88",
         "local-cpu-small",

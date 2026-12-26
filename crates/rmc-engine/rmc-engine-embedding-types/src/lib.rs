@@ -21,7 +21,13 @@ mod identity;
 mod util;
 
 pub mod profile_registry;
-pub use profile_registry::resolve_profile;
+pub use profile_registry::{ProfileRegistry, ProfileRegistryError};
+
+pub mod remote_spec;
+pub use remote_spec::{
+    CanonicalEndpoint, CostPolicy, DimensionWirePolicy, EncodingFormat, EnvVarName, RemoteAuth,
+    RemoteEndpointSpec, RemoteSpecError,
+};
 
 /// An embedding vector. Dimension depends on the active backend
 /// (1024 for Qwen3-0.6B by default).

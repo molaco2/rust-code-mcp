@@ -26,9 +26,14 @@ use std::sync::{Arc, OnceLock};
 use std::thread;
 
 use rmc_graph_store::{OpenedSnapshot, WorkspaceGraphStore};
-use rmc_runtime::project_paths::ProjectPaths;
+use rmc_runtime::project_paths::{
+    EmbeddingBackend, ProjectPaths, resolve_embedding_backend_with_registry,
+};
 use rmc_runtime::readiness::{ReadinessEvidence, SessionEvidence, SessionSource};
-use rmc_runtime::{ArtifactRoot, RuntimeState, WorkspaceFs, WorkspaceLockGuard};
+use rmc_runtime::{
+    ArtifactRoot, ProfileRegistry, RuntimeState, WorkspaceFs, WorkspaceLockGuard,
+    parse_embedding_profiles_toml,
+};
 use serde_json::{Value, json};
 
 /// The fixture, relative to the root of this repository.
@@ -40,6 +45,27 @@ pub const VOYAGE_PROFILE: &str = "openrouter-voyage-code-4";
 
 /// The vector size of [`VOYAGE_PROFILE`].
 pub const MOCK_EMBEDDING_DIM: usize = 1024;
+
+const ON_POINT_PROFILES_TOML: &str = concat!(
+    "[[profile]]\nname = \"openrouter-voyage-code-4\"\nruntime = \"openrouter\"\nmodel_id = \"voyageai/voyage-code-4\"\ntokenizer_model_id = \"voyageai/voyage-code-4\"\ndim = 1024\nmax_len = 32000\ndocument_input_type = \"document\"\nquery_input_type = \"query\"\noverlap_thresholds = { baseline_milli = 940, duplicate_milli = 970, family_milli = 955, similar_to_strong_milli = 930 }\n",
+    "[[profile]]\nname = \"openrouter-qwen3-8b\"\nruntime = \"openrouter\"\nmodel_id = \"qwen/qwen3-embedding-8b\"\ntokenizer_model_id = \"Qwen/Qwen3-Embedding-8B\"\ndim = 4096\nmax_len = 32768\ndocument_input_type = \"search_document\"\nquery_input_type = \"search_query\"\n",
+    "[[profile]]\nname = \"openrouter-text-embedding-3-large\"\nruntime = \"openrouter\"\nmodel_id = \"openai/text-embedding-3-large\"\ndim = 3072\nmax_len = 8191\ndocument_input_type = \"search_document\"\nquery_input_type = \"search_query\"\n",
+);
+
+/// Test registry defining shared remote test profiles (`openrouter-voyage-code-4`,
+/// `openrouter-qwen3-8b`, and `openrouter-text-embedding-3-large`).
+pub fn on_point_profile_registry() -> Arc<ProfileRegistry> {
+    let reg = parse_embedding_profiles_toml(ON_POINT_PROFILES_TOML).expect("valid test profiles");
+    Arc::new(reg)
+}
+
+/// Resolve one profile from [`on_point_profile_registry`] as an [`EmbeddingBackend`].
+pub fn test_profile_backend(name: &str) -> EmbeddingBackend {
+    let profile = on_point_profile_registry()
+        .resolve(name)
+        .expect("shared test profile");
+    EmbeddingBackend::from_profile(profile)
+}
 
 /// The root of this repository.
 pub fn repo_root() -> PathBuf {
@@ -91,8 +117,9 @@ impl OnPoint {
         let artifacts = base.join("artifacts");
         std::fs::create_dir_all(&artifacts).expect("create the artifact root");
         let artifact_root = ArtifactRoot::open(&artifacts).expect("open the artifact root");
-        let runtime =
-            RuntimeState::standalone_legacy_cargo(artifact_root).expect("legacy-cargo runtime");
+        let runtime = RuntimeState::standalone_legacy_cargo(artifact_root)
+            .expect("legacy-cargo runtime")
+            .with_profile_registry(on_point_profile_registry());
         Self { root, runtime }
     }
 
@@ -123,6 +150,11 @@ impl OnPoint {
     /// The runtime whose artifact root holds the graph of this copy.
     pub fn runtime(&self) -> &RuntimeState {
         &self.runtime
+    }
+
+    /// Resolve an embedding profile against this fixture's [`ProfileRegistry`].
+    pub fn resolve_backend(&self, profile: Option<&str>) -> Result<EmbeddingBackend, String> {
+        resolve_embedding_backend_with_registry(self.runtime.profile_registry(), profile)
     }
 
     /// The admitted workspace of the copy.

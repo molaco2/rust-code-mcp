@@ -22,7 +22,7 @@ pub struct BuildHypergraphParams {
     #[schemars(description = "Warm up the embedding cache while building the snapshot")]
     pub embed_items: Option<bool>,
     #[schemars(
-        description = "Embedding profile for warm-up. Default: local-cpu-small. Use a built-in profile name; known working profiles include local-cpu-small (CPU ONNX), openrouter-qwen3-8b, openrouter-text-embedding-3-large, and openrouter-voyage-code-4."
+        description = "Embedding profile for warm-up. Default: local-cpu-small. Use a built-in local profile (local-cpu-small, local-gpu-small, local-qwen3-4b, local-qwen3-8b) or a host-configured custom profile (--embedding-profiles, RMC_EMBEDDING_PROFILES, or ~/.config/rust-code-mcp/embedding_profiles.toml)."
     )]
     pub embedding_profile: Option<String>,
 }

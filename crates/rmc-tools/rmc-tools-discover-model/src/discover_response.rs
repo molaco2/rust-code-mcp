@@ -6,7 +6,7 @@ use super::{
 };
 use crate::params::DiscoverScope;
 use crate::response::{ListMeta, ListPage, ReadWorkStatus, SetupAction};
-use rmc_engine_embeddings::EmbeddingBackend;
+use rmc_engine_embeddings::{EmbeddingBackend, ProfileRegistry};
 use rmc_graph_model::ItemKind;
 use rmc_runtime::project_paths::ProjectPaths;
 use rmc_tools_common::wire_shape::{StatusFacts, WirePage, snake_name};
@@ -501,6 +501,7 @@ pub fn discover_readiness(
     paths: &ProjectPaths,
     backend: &EmbeddingBackend,
     workspace: &str,
+    registry: &ProfileRegistry,
 ) -> DiscoverReadiness {
     let hypergraph = match &readiness.snapshot_state {
         rmc_runtime::readiness::SnapshotState::Fresh => IndexStatus {
@@ -583,7 +584,7 @@ pub fn discover_readiness(
     let mut diagnostics = readiness.diagnostics.clone();
     let other_item_embeddings = match (&readiness.snapshot_state, readiness.snapshot) {
         (rmc_runtime::readiness::SnapshotState::Fresh, Some(snap)) => {
-            match rmc_runtime::readiness::other_stored_embedders(snap, backend) {
+            match rmc_runtime::readiness::other_stored_embedders(snap, backend, registry) {
                 Ok(stored) => {
                     let mut statuses = Vec::with_capacity(stored.len());
                     for embedder in &stored {

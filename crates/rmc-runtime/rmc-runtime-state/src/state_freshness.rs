@@ -26,9 +26,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
-use sha2::{Digest, Sha256};
-
 use rmc_graph_build::BuildOptions;
 use rmc_graph_build::limits::NativeLimits;
 use rmc_graph_store::{OpenedSnapshot, WorkspaceEditLease};
@@ -36,6 +33,8 @@ use rmc_runtime_search::embedding_carry::{
     EmbeddingCarryReport, carry_embeddings_forward, stored_embedder_versions,
 };
 use rmc_workspace_fs::{RootIdentity, WorkspaceFs, WorkspaceRel};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use super::{AutoBuildFailureKind, RuntimeState};
 
@@ -639,7 +638,7 @@ impl RuntimeState {
         else {
             return Vec::new();
         };
-        carry_embeddings_forward(&snapshot, embedders, cancelled)
+        carry_embeddings_forward(&snapshot, embedders, &self.profile_registry, cancelled)
     }
 
     /// The error of the last background build of `workspace`, when it failed.

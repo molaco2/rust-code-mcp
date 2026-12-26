@@ -1,8 +1,7 @@
 //! Stable embedding identity codec.
 //!
-//! This module owns the v2 identity string format only. Legacy identity
-//! parsing stays in `EmbeddingBackend::from_identity` so this codec can remain
-//! a small, testable data codec.
+//! Owns the v2 (`emb;v=2;...`) identity string format; legacy v1 identities
+//! are rejected fail-closed by `EmbeddingBackend::from_identity`.
 
 use super::backend::EmbeddingRuntime;
 
@@ -12,6 +11,7 @@ const SCHEMA_VERSION: &str = "2";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct EmbeddingIdentity {
     pub(crate) runtime: EmbeddingRuntime,
+    pub(crate) endpoint: Option<String>,
     pub(crate) model_id: String,
     pub(crate) dim: usize,
     pub(crate) max_len: usize,
@@ -21,8 +21,9 @@ pub(crate) struct EmbeddingIdentity {
 impl EmbeddingIdentity {
     pub(crate) fn encode(&self) -> String {
         format!(
-            "{PREFIX};v={SCHEMA_VERSION};rt={};model={};dim={};max={};query={}",
+            "{PREFIX};v={SCHEMA_VERSION};rt={}{};model={};dim={};max={};query={}",
             encode_runtime(self.runtime),
+            format_endpoint(self.endpoint.as_deref(), true),
             percent_encode(&self.model_id),
             self.dim,
             self.max_len,
@@ -35,8 +36,9 @@ impl EmbeddingIdentity {
     /// keeps both layers, because cache records and vector-store metadata compare that text as a key.
     pub(crate) fn display(&self) -> String {
         format!(
-            "{PREFIX};v={SCHEMA_VERSION};rt={};model={};dim={};max={};query={}",
+            "{PREFIX};v={SCHEMA_VERSION};rt={}{};model={};dim={};max={};query={}",
             encode_runtime(self.runtime),
+            format_endpoint(self.endpoint.as_deref(), false),
             self.model_id,
             self.dim,
             self.max_len,
@@ -60,6 +62,7 @@ impl EmbeddingIdentity {
 
         let mut version = None;
         let mut runtime = None;
+        let mut endpoint = None;
         let mut model_id = None;
         let mut dim = None;
         let mut max_len = None;
@@ -72,6 +75,7 @@ impl EmbeddingIdentity {
             match key {
                 "v" => set_once(&mut version, value.to_string(), key, input)?,
                 "rt" => set_once(&mut runtime, decode_runtime(value)?, key, input)?,
+                "endpoint" => set_once(&mut endpoint, percent_decode(value)?, key, input)?,
                 "model" => set_once(&mut model_id, percent_decode(value)?, key, input)?,
                 "dim" => set_once(&mut dim, parse_usize(value, key, input)?, key, input)?,
                 "max" => set_once(&mut max_len, parse_usize(value, key, input)?, key, input)?,
@@ -87,8 +91,25 @@ impl EmbeddingIdentity {
             ));
         }
 
+        let runtime = required(runtime, "rt", input)?;
+        let endpoint = if runtime == EmbeddingRuntime::OpenAiCompatible {
+            Some(required(
+                endpoint.filter(|ep| !ep.is_empty()),
+                "endpoint",
+                input,
+            )?)
+        } else if endpoint.is_some() {
+            let rt = encode_runtime(runtime);
+            return Err(format!(
+                "unexpected embedding identity field `endpoint` for runtime `{rt}` in `{input}`"
+            ));
+        } else {
+            None
+        };
+
         Ok(Self {
-            runtime: required(runtime, "rt", input)?,
+            runtime,
+            endpoint,
             model_id: required(model_id, "model", input)?,
             dim: required(dim, "dim", input)?,
             max_len: required(max_len, "max", input)?,
@@ -118,11 +139,20 @@ fn parse_usize(value: &str, key: &str, input: &str) -> Result<usize, String> {
     })
 }
 
-fn encode_runtime(runtime: EmbeddingRuntime) -> &'static str {
+fn format_endpoint(endpoint: Option<&str>, escape: bool) -> String {
+    match endpoint {
+        Some(ep) if escape => format!(";endpoint={}", percent_encode(ep)),
+        Some(ep) => format!(";endpoint={ep}"),
+        None => String::new(),
+    }
+}
+
+pub(crate) fn encode_runtime(runtime: EmbeddingRuntime) -> &'static str {
     match runtime {
         EmbeddingRuntime::LocalQwen3CandleCuda => "local-qwen3-candle-cuda",
         EmbeddingRuntime::LocalFastembedOnnxCpu => "local-fastembed-onnx-cpu",
         EmbeddingRuntime::OpenRouter => "openrouter",
+        EmbeddingRuntime::OpenAiCompatible => "openai-compat",
     }
 }
 
@@ -131,6 +161,7 @@ fn decode_runtime(value: &str) -> Result<EmbeddingRuntime, String> {
         "local-qwen3-candle-cuda" => Ok(EmbeddingRuntime::LocalQwen3CandleCuda),
         "local-fastembed-onnx-cpu" => Ok(EmbeddingRuntime::LocalFastembedOnnxCpu),
         "openrouter" => Ok(EmbeddingRuntime::OpenRouter),
+        "openai-compat" => Ok(EmbeddingRuntime::OpenAiCompatible),
         other => Err(format!("unknown embedding runtime `{other}`")),
     }
 }
@@ -143,7 +174,7 @@ pub(crate) fn percent_encode(input: &str) -> String {
         } else {
             out.push('%');
             out.push(hex_digit(byte >> 4));
-            out.push(hex_digit(byte & 0x0F));
+            out.push(hex_digit(byte & 0x0f));
         }
     }
     out

@@ -96,9 +96,11 @@ impl EmbeddingGenerator {
                     ));
                 }
             }
-            EmbeddingRuntime::OpenRouter => EmbeddingGeneratorInner::OpenRouter(Arc::new(
-                openrouter::OpenRouterEmbedder::new(&backend)?,
-            )),
+            EmbeddingRuntime::OpenRouter | EmbeddingRuntime::OpenAiCompatible => {
+                EmbeddingGeneratorInner::OpenRouter(Arc::new(openrouter::OpenRouterEmbedder::new(
+                    &backend,
+                )?))
+            }
             EmbeddingRuntime::LocalFastembedOnnxCpu => EmbeddingGeneratorInner::FastembedCpu(
                 Arc::new(fastembed_cpu::FastembedCpuEmbedder::new(&backend)?),
             ),

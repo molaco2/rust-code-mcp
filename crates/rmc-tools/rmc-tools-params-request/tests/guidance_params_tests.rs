@@ -891,7 +891,7 @@ fn the_canonical_examples_show_the_stale_read_and_the_semantic_setup_step() {
         tool_schema_examples("workspace").iter().any(|example| {
             example["action"] == "prepare"
                 && example["embed_items"] == true
-                && example["embedding_profile"] == "openrouter-voyage-code-4"
+                && example["embedding_profile"] == "local-cpu-small"
         }),
         "a workspace example is the semantic setup step"
     );

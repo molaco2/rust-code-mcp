@@ -23,8 +23,8 @@ fn reranker_for(
 
 #[tokio::test]
 async fn engine_reranker_offline_cache_hits_skips_and_invalid_vector_rejections() {
-    let backend = EmbeddingBackend::from_profile_name("openrouter-voyage-code-4").unwrap();
-    let other = EmbeddingBackend::from_profile_name("openrouter-qwen3-8b").unwrap();
+    let backend = EmbeddingBackend::from_profile_name("local-gpu-small").unwrap();
+    let other = EmbeddingBackend::from_profile_name("local-qwen3-8b").unwrap();
     let fx = RoleFixture::new();
     let id = |qn| fx.snapshot.lookup_by_qualified_name(qn).unwrap().unwrap().0;
     let items = [id("app::prod"), id("shared::shared_fn")];

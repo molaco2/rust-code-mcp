@@ -452,10 +452,10 @@ mod on_point {
     use crate::params::{DiscoverParams, DiscoverRequest};
     use rmc_graph_model::{NodeId, NodeKind};
     use rmc_graph_similarity::QueryVectorCache;
-    use rmc_runtime::project_paths::{ProjectPaths, resolve_embedding_backend_for_mcp};
+    use rmc_runtime::project_paths::ProjectPaths;
     use rmc_tools_test_support::on_point_fixture::{
         MOCK_EMBEDDING_DIM, MockOpenRouter, OnPoint, VOYAGE_PROFILE, off_runtime, on_point,
-        v2_flat_json,
+        test_profile_backend, v2_flat_json,
     };
     use serde_json::{Value, json};
     use std::sync::OnceLock;
@@ -470,8 +470,7 @@ mod on_point {
 
     fn embed(fixture: &OnPoint) -> usize {
         let _openrouter = MockOpenRouter::start();
-        let backend = resolve_embedding_backend_for_mcp(Some(VOYAGE_PROFILE), fixture.root())
-            .expect("voyage backend");
+        let backend = test_profile_backend(VOYAGE_PROFILE);
         let generator =
             rmc_engine_embeddings::EmbeddingGenerator::with_backend(backend).expect("generator");
         let snapshot = fixture.snapshot();
@@ -550,9 +549,9 @@ mod on_point {
             .expect("index the fixture with BM25")
             .into_guard();
         let directory = fixture.directory();
-        let backend =
-            resolve_embedding_backend_for_mcp(content.embedding_profile.as_deref(), fixture.root())
-                .expect("backend");
+        let backend = fixture
+            .resolve_backend(content.embedding_profile.as_deref())
+            .expect("be");
         let paths = ProjectPaths::from_directory(fixture.root(), &backend);
         let evidence = fixture.evidence(&guard, &paths);
         let readiness = rmc_runtime::readiness::assess(&evidence, &backend);
@@ -735,8 +734,7 @@ mod on_point {
     fn knn_5_5_semantic_by_content_pages_cleanly_past_content_fetch() {
         let fixture = embedded();
         let _openrouter = MockOpenRouter::start();
-        let backend = resolve_embedding_backend_for_mcp(Some(VOYAGE_PROFILE), fixture.root())
-            .expect("voyage backend");
+        let backend = test_profile_backend(VOYAGE_PROFILE);
         let query = "knn 5.5 semantic deep paging fixture query";
         // Store a dense positive unit vector in the artifact query-vector cache so every
         // non-negative mock item vector scores strictly over SEMANTIC_SCORE_FLOOR with 0 network
@@ -823,8 +821,7 @@ mod on_point {
     fn knn_5_4_semantic_rows_carry_page_invariant_strength_and_non_semantic_omit_it() {
         let fixture = embedded();
         let _openrouter = MockOpenRouter::start();
-        let backend = resolve_embedding_backend_for_mcp(Some(VOYAGE_PROFILE), fixture.root())
-            .expect("voyage backend");
+        let backend = test_profile_backend(VOYAGE_PROFILE);
         let query = "knn 5.4 semantic strength fixture query";
         // Deterministic non-uniform query vector cached in the artifact root (0 network calls).
         let mut query_vec = vec![0.0f32; MOCK_EMBEDDING_DIM];
@@ -943,8 +940,7 @@ mod on_point {
     fn issue_02_semantic_below_floor_and_strength_bands_coexist_cleanly() {
         let fixture = embedded();
         let _openrouter = MockOpenRouter::start();
-        let backend = resolve_embedding_backend_for_mcp(Some(VOYAGE_PROFILE), fixture.root())
-            .expect("voyage backend");
+        let backend = test_profile_backend(VOYAGE_PROFILE);
         let cache =
             rmc_runtime::ArtifactQueryVectors::new(fixture.runtime().artifact_root().clone());
         let run_semantic = |query: &str, query_vec: Vec<f32>| {
@@ -1004,8 +1000,7 @@ mod on_point {
     fn gap_04b_semantic_and_hybrid_pre_filter_item_kinds_before_top_k() {
         let fixture = embedded();
         let _openrouter = MockOpenRouter::start();
-        let backend = resolve_embedding_backend_for_mcp(Some(VOYAGE_PROFILE), fixture.root())
-            .expect("voyage backend");
+        let backend = test_profile_backend(VOYAGE_PROFILE);
         let query = "record";
         let unit = 1.0f32 / (MOCK_EMBEDDING_DIM as f32).sqrt();
         let cache =
@@ -1112,8 +1107,7 @@ mod on_point {
         use rmc_tools_test_support::OfflineOpenRouterGuard;
 
         let fixture = embedded();
-        let backend = resolve_embedding_backend_for_mcp(Some(VOYAGE_PROFILE), fixture.root())
-            .expect("voyage backend");
+        let backend = test_profile_backend(VOYAGE_PROFILE);
         let query = "issue 35 offline cached query";
         let unit = 1.0f32 / (MOCK_EMBEDDING_DIM as f32).sqrt();
         let cache =
@@ -1219,8 +1213,7 @@ mod on_point {
     fn issue_41_hybrid_pagination_fuses_symmetric_top_50_pool_without_duplicates_or_skips() {
         let fixture = embedded();
         let _openrouter = MockOpenRouter::start();
-        let backend = resolve_embedding_backend_for_mcp(Some(VOYAGE_PROFILE), fixture.root())
-            .expect("voyage backend");
+        let backend = test_profile_backend(VOYAGE_PROFILE);
         let query = "record";
         let mut query_vec = vec![0.02f32; MOCK_EMBEDDING_DIM];
         query_vec[0] = 0.9;

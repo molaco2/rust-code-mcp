@@ -6,18 +6,19 @@
 
 use rmc_server::mcp::{
     ArtifactRoot, BACKGROUND_SYNC_ENABLED_VALUES, BACKGROUND_SYNC_ENV, BuildInputPolicy,
-    DEFAULT_UNIT_INPUTS_DIR, ServerRuntime, SyncManager, automatic_embedding_profile_name,
-    cuda_capable_features_compiled, default_artifact_root, parse_background_sync_env,
-    tune_process_allocator,
+    DEFAULT_UNIT_INPUTS_DIR, EMBEDDING_PROFILES_ENV, ProfileRegistry, ServerRuntime, SyncManager,
+    automatic_embedding_profile_name, cuda_capable_features_compiled, default_artifact_root,
+    load_host_embedding_profiles, parse_background_sync_env, tune_process_allocator,
 };
 use rmc_server::tools::SearchTool;
 use rmcp::{ServiceExt, transport::stdio};
 use std::{
     ffi::{OsStr, OsString},
     path::PathBuf,
+    sync::Arc,
     time::Duration,
 };
-use tracing_subscriber::{self, EnvFilter};
+use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // SAFETY: Called once at the very start of `main()` before constructing the
@@ -26,13 +27,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     unsafe {
         let _ = tune_process_allocator();
     }
+    let args = match parse_args(std::env::args_os().skip(1))? {
+        Invocation::Help => {
+            println!("{USAGE}");
+            return Ok(());
+        }
+        Invocation::Serve(args) => args,
+    };
+    // Fail closed if a legacy host still sets RMC_MODE (e.g. read_only /
+    // development_token_required) so removed environment-based write
+    // restrictions never fail open.
+    reject_removed_rmc_mode_env(std::env::var_os(REMOVED_RMC_MODE_ENV).as_deref())?;
+    let profile_registry =
+        load_host_embedding_profiles(args.embedding_profiles.as_deref(), &|key| {
+            std::env::var(key).ok()
+        })?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    runtime.block_on(serve_mcp())
+    runtime.block_on(serve_mcp(args, Arc::new(profile_registry)))
 }
 
-async fn serve_mcp() -> Result<(), Box<dyn std::error::Error>> {
+async fn serve_mcp(
+    args: ServerArgs,
+    profile_registry: Arc<ProfileRegistry>,
+) -> Result<(), Box<dyn std::error::Error>> {
     // Default to WARN for everything, INFO for our own crate. Users who want
     // Keep dependency debug logs from overwhelming the MCP transport.
     //
@@ -54,17 +73,8 @@ async fn serve_mcp() -> Result<(), Box<dyn std::error::Error>> {
     // share CURRENT. `--artifact-root` remains the host override. Migration:
     // hosts leaving a previously shared root must rebuild graph + BM25 once
     // under the new isolated path (or keep the old path via the override).
-    let args = match parse_args(std::env::args_os().skip(1))? {
-        Invocation::Help => {
-            println!("{USAGE}");
-            return Ok(());
-        }
-        Invocation::Serve(args) => args,
-    };
-    // Fail closed if a legacy host still sets RMC_MODE (e.g. read_only / development_token_required)
-    // so removed environment-based write restrictions never fail open.
-    reject_removed_rmc_mode_env(std::env::var_os(REMOVED_RMC_MODE_ENV).as_deref())?;
-    // Build inputs are fixed by the host too (P11-D9): no tool request can change them.
+    // Build inputs are fixed by the host too (P11-D9): no tool request can change
+    // them.
     let build_input_policy =
         BuildInputPolicy::from_host_env(args.unit_inputs.clone(), args.legacy_cargo)
             .map_err(|error| format!("{error}\n{USAGE}"))?;
@@ -91,14 +101,18 @@ async fn serve_mcp() -> Result<(), Box<dyn std::error::Error>> {
         }
         BuildInputPolicy::Fixed(_) => {}
     }
+    let custom_profiles = profile_registry.has_custom_profiles();
     let runtime = ServerRuntime::with_sync_manager_and_policies(
-        std::sync::Arc::new(SyncManager::with_defaults(300)),
+        Arc::new(SyncManager::with_defaults(300)),
         build_input_policy,
         artifact_root,
-    )?;
+    )?
+    .with_profile_registry(profile_registry);
     tracing::info!(
-        "Created MCP server runtime (5-minute sync interval; rust_edit_compiled={})",
-        cfg!(feature = "rust-edit")
+        "Created MCP server runtime (5-minute sync interval; rust_edit_compiled={}; custom_embedding_profiles={}; env={})",
+        cfg!(feature = "rust-edit"),
+        custom_profiles,
+        EMBEDDING_PROFILES_ENV
     );
 
     let background_sync_env = std::env::var(BACKGROUND_SYNC_ENV).ok();
@@ -152,14 +166,17 @@ async fn serve_mcp() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-const USAGE: &str = "usage: rust-code-mcp [--artifact-root PATH] [--unit-inputs PATH | --legacy-cargo]
-  --artifact-root PATH  per-server data root (default: per-binary data root)
-  --unit-inputs PATH    captured unit inputs: a file, or a directory holding one <workspace-key>.json per
-                        workspace (env RMC_UNIT_INPUTS; default <artifact-root>/unit-inputs/). An existing
-                        directory is a directory; a missing path ending in .json (any case) is a file;
-                        any other missing path is a directory. Symbolic links are refused.
-  --legacy-cargo        plan with Cargo discovery (runs cargo and rustc; env RMC_LEGACY_CARGO=1)
-  -h, --help            print this text
+const USAGE: &str = "usage: rust-code-mcp [--artifact-root PATH] [--unit-inputs PATH | --legacy-cargo] [--embedding-profiles PATH]
+  --artifact-root PATH       per-server data root (default: per-binary data root)
+  --unit-inputs PATH         captured unit inputs: a file, or a directory holding one <workspace-key>.json per
+                             workspace (env RMC_UNIT_INPUTS; default <artifact-root>/unit-inputs/). An existing
+                             directory is a directory; a missing path ending in .json (any case) is a file;
+                             any other missing path is a directory. Symbolic links are refused.
+  --legacy-cargo             plan with Cargo discovery (runs cargo and rustc; env RMC_LEGACY_CARGO=1)
+  --embedding-profiles PATH  host custom embedding profiles TOML (env RMC_EMBEDDING_PROFILES; optional
+                             default ~/.config/rust-code-mcp/embedding_profiles.toml; workspace files are
+                             never read; symlinks and files > 256 KiB are refused)
+  -h, --help                 print this text
 --unit-inputs and --legacy-cargo are mutually exclusive on the command line, and likewise in the
 environment. A flag wins over the environment variable of either mode. Write the inputs with
 `rmc-input-capture --workspace <path> --output <file>`; the setup result of a missing file prints that command.";
@@ -169,6 +186,7 @@ struct ServerArgs {
     artifact_root: Option<PathBuf>,
     unit_inputs: Option<PathBuf>,
     legacy_cargo: bool,
+    embedding_profiles: Option<PathBuf>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -207,7 +225,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             "--legacy-cargo" if inline.is_none() && !parsed.legacy_cargo => {
                 parsed.legacy_cargo = true
             }
-            "--artifact-root" | "--unit-inputs" | "--legacy-cargo" => {
+            "--embedding-profiles" if parsed.embedding_profiles.is_none() => {
+                parsed.embedding_profiles = Some(value(flag)?)
+            }
+            "--artifact-root" | "--unit-inputs" | "--legacy-cargo" | "--embedding-profiles" => {
                 return Err(usage(format!(
                     "{flag} given more than once or with a bad value"
                 )));

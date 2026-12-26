@@ -7,13 +7,9 @@ use serde::Serialize;
 
 use crate::response::read_error;
 use rmc_indexing::monitoring::{ComponentHealth, HealthMonitor, HealthStatus, Status};
-use rmc_runtime::defaults::{
-    BACKGROUND_SYNC_ENV, automatic_embedding_backend, parse_background_sync_env,
-};
-use rmc_runtime::project_paths::{ProjectPaths, resolve_embedding_backend_for_mcp};
-use rmc_runtime::readiness::{
-    Bm25State, Readiness, ReadinessEvidence, SessionSource, SnapshotState,
-};
+use rmc_runtime::defaults::{BACKGROUND_SYNC_ENV, parse_background_sync_env};
+use rmc_runtime::project_paths::{ProjectPaths, resolve_embedding_backend_with_registry};
+use rmc_runtime::readiness::{Bm25State, Readiness, ReadinessEvidence, SessionSource, SnapshotState};
 use rmc_workspace_fs::WorkspaceFs;
 
 /// Structured health payload embedded under `health` in `workspace(action="status")`.
@@ -91,10 +87,13 @@ async fn compute_health_status(
     runtime: &rmc_runtime::RuntimeState,
     guard: Option<&rmc_runtime::WorkspaceLockGuard>,
 ) -> Result<WorkspaceHealthStatus, McpError> {
+    let prof_backend = resolve_embedding_backend_with_registry(
+        runtime.profile_registry(),
+        embedding_profile.as_deref(),
+    )
+    .map_err(|msg| McpError::invalid_params(msg, None))?;
     let (mut health, readiness_report) = match (canonical_dir, guard) {
-        (Some(dp), Some(guard)) => {
-            let prof_backend = resolve_embedding_backend_for_mcp(embedding_profile.as_deref(), dp)
-                .unwrap_or_else(|_| automatic_embedding_backend());
+        (Some(_), Some(guard)) => {
             let prof_paths = ProjectPaths::from_workspace(guard.workspace_root(), &prof_backend);
             let evidence = ReadinessEvidence::observe(
                 runtime,

@@ -20,7 +20,7 @@
 
 use std::sync::OnceLock;
 
-use rmc_engine_embeddings::EmbeddingBackend;
+use rmc_engine_embeddings::{EmbeddingBackend, ProfileRegistry};
 use rmc_graph_store::{OpenedSnapshot, WorkspaceGraphStore};
 use rmc_indexing::indexing::WorkspaceIndexState;
 use rmc_workspace_fs::{ArtifactFs, RootIdentity, WorkspaceFs};
@@ -826,7 +826,8 @@ fn count_profile_rows(
 pub struct StoredEmbedderCoverage {
     /// The stored embedder identity (`EmbeddingBackend::identity`).
     pub embedder_version: String,
-    /// The built-in profile whose identity this is, when one matches.
+    /// The built-in or configured profile whose identity this is, when one
+    /// matches.
     pub profile: Option<String>,
     /// The cached units of this embedder.
     pub units: u64,
@@ -835,12 +836,13 @@ pub struct StoredEmbedderCoverage {
     pub item_counts: Option<(u64, u64)>,
 }
 
-/// Every embedder other than `active` that has rows in the embedding cache of `snap`, in
-/// identity order. Call it only for a fresh snapshot; backed by the zero-`Vec<f32>` cached
-/// snapshot embedder summary.
+/// Every embedder other than `active` that has rows in the embedding cache of
+/// `snap`, in identity order, resolving configured profile names through
+/// `registry` without mutating the shared snapshot embedder summary cache.
 pub fn other_stored_embedders(
     snap: &OpenedSnapshot,
     active: &EmbeddingBackend,
+    registry: &ProfileRegistry,
 ) -> anyhow::Result<Vec<StoredEmbedderCoverage>> {
     let summary = crate::embedder_summary_cache::cached_embedder_summary(snap)?;
     let active_version = active.identity();
@@ -850,7 +852,11 @@ pub fn other_stored_embedders(
             continue;
         }
         out.push(StoredEmbedderCoverage {
-            profile: entry.profile.clone(),
+            profile: entry.profile.clone().or_else(|| {
+                registry
+                    .name_for_identity(&entry.embedder_version)
+                    .map(str::to_owned)
+            }),
             embedder_version: entry.embedder_version.clone(),
             units: entry.units,
             item_counts: entry
@@ -881,21 +887,20 @@ fn is_metadata_eligible_item(node: &rmc_graph_model::Node) -> bool {
 /// falling back to cached-only results.
 pub const MAX_AUTO_EMBED: usize = 256;
 
-/// Default `discover` (`by_content`, `similar_to`, `cluster`) embedding missing policy:
-/// - Local profiles (`LocalFastembedOnnxCpu`, `LocalQwen3CandleCuda`) auto-embed up to
-///   [`MAX_AUTO_EMBED`] (256) missing units per call (leveraging `carry_over_embeddings`).
-/// - Metered remote profiles (`OpenRouter`) stay strictly cost-gated (`CachedOnly`) so remote
-///   API spend never happens implicitly on a `discover` read.
+/// Default `discover` (`by_content`, `similar_to`, `cluster`) embedding missing
+/// policy:
+/// - Local and unmetered profiles (`!backend.is_metered()`) auto-embed up to
+///   [`MAX_AUTO_EMBED`] (256) missing units per call (leveraging
+///   `carry_over_embeddings`).
+/// - Metered remote profiles (`backend.is_metered()`) stay strictly cost-gated
+///   (`CachedOnly`) so remote API spend never happens implicitly on a
+///   `discover` read.
 pub fn discover_missing_policy(backend: &EmbeddingBackend) -> rmc_graph_similarity::MissingPolicy {
-    match backend.runtime {
-        rmc_engine_embeddings::EmbeddingRuntime::OpenRouter => {
-            rmc_graph_similarity::MissingPolicy::CachedOnly
-        }
-        rmc_engine_embeddings::EmbeddingRuntime::LocalFastembedOnnxCpu
-        | rmc_engine_embeddings::EmbeddingRuntime::LocalQwen3CandleCuda => {
-            rmc_graph_similarity::MissingPolicy::Auto {
-                max_missing: MAX_AUTO_EMBED,
-            }
+    if backend.is_metered() {
+        rmc_graph_similarity::MissingPolicy::CachedOnly
+    } else {
+        rmc_graph_similarity::MissingPolicy::Auto {
+            max_missing: MAX_AUTO_EMBED,
         }
     }
 }

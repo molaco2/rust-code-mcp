@@ -58,7 +58,7 @@ pub struct BuildCodemapParams {
     #[serde(default)]
     pub task_prompt: Option<String>,
     #[schemars(
-        description = "Embedding profile (default local-cpu-small; e.g. openrouter-qwen3-8b, openrouter-text-embedding-3-large)."
+        description = "Embedding profile (default local-cpu-small; built-in local profiles: local-cpu-small, local-gpu-small, local-qwen3-4b, local-qwen3-8b, or a host-configured custom profile)."
     )]
     #[serde(default)]
     pub embedding_profile: Option<String>,

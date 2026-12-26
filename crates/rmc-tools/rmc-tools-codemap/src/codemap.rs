@@ -23,9 +23,7 @@ use rmc_graph_similarity::{
 use rmc_graph_store::OpenedSnapshot;
 use rmc_indexing::indexing::open_bm25_search;
 use rmc_runtime::project_paths::ProjectPaths;
-use rmc_runtime::readiness::{
-    ReadinessEvidence, SessionSource, SnapshotRead, VerifiedSnapshotProbe,
-};
+use rmc_runtime::readiness::{ReadinessEvidence, SessionSource, SnapshotRead, VerifiedSnapshotProbe};
 use rmc_runtime::{
     EnsureGraphReady, RuntimeState, SearchRuntimeCache, SetupReason, SetupRequired,
     ensure_bm25_fresh,
@@ -271,13 +269,12 @@ impl CodemapRead {
         runtime: &RuntimeState,
         search_cache: Option<&SearchRuntimeCache>,
     ) -> Result<CallToolResult, McpError> {
-        let dir_path = Path::new(&self.directory);
         let backend = match self.policy {
             EmbeddingPolicy::NoRerank => None,
             EmbeddingPolicy::UseCachedOnly | EmbeddingPolicy::ComputeMissing => Some(
-                rmc_runtime::project_paths::resolve_embedding_backend_for_mcp(
+                rmc_runtime::project_paths::resolve_embedding_backend_with_registry(
+                    runtime.profile_registry(),
                     self.embedding_profile.as_deref(),
-                    dir_path,
                 )
                 .map_err(|msg| McpError::invalid_params(msg, None))?,
             ),

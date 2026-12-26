@@ -159,3 +159,35 @@ fn runtime_search_cache_status_reports_empty_keys() {
     assert!(status.keys.is_empty());
     assert!(cache.keys().is_empty());
 }
+
+#[test]
+fn generator_cache_isolates_distinct_profiles_sharing_one_v2_identity() {
+    use rmc_engine_embeddings::{self as e, DimensionWirePolicy as D};
+
+    let ep = e::CanonicalEndpoint::parse("http://127.0.0.1:9/v1/embeddings", false).unwrap();
+    let mk = |name: &str, dimensions: D| {
+        let mut p = e::EmbeddingProfile::parse("local-cpu-small").unwrap();
+        p.name = Arc::from(name);
+        p.runtime = e::EmbeddingRuntime::OpenAiCompatible;
+        p.model_id = Arc::from("bge-m3");
+        (p.tokenizer_model_id, p.local_loader) = (None, None);
+        p.remote = Some(e::RemoteEndpointSpec {
+            endpoint: Some(ep.clone()),
+            auth: e::RemoteAuth::None,
+            dimensions,
+            encoding_format: None,
+            cost: e::CostPolicy::Unmetered,
+        });
+        EmbeddingBackend::from_profile(p)
+    };
+    let (temp, cache) = (tempfile::tempdir().unwrap(), SearchRuntimeCache::new());
+    let (a, b) = (mk("corp-a", D::Send), mk("corp-b", D::Omit));
+    assert_eq!(a.identity(), b.identity());
+    let ga = cache.get_or_create_generator(temp.path(), &a).unwrap();
+    let gb = cache.get_or_create_generator(temp.path(), &b).unwrap();
+    assert!(cache.len() == 2 && ga.backend().remote_spec() != gb.backend().remote_spec());
+    assert_eq!(
+        (ga.backend().profile.name(), gb.backend().profile.name()),
+        ("corp-a", "corp-b")
+    );
+}

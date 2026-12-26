@@ -453,7 +453,8 @@ async fn cold_discover_auto_prepares_process_free_and_respects_setup_journal_and
         rmc_workspace_fs::ArtifactRoot::open(&artifacts).unwrap(),
         rmc_runtime::BuildInputPolicy::UnitInputs(Some(units)),
     )
-    .unwrap();
+    .unwrap()
+    .with_profile_registry(rmc_tools_test_support::on_point_fixture::on_point_profile_registry());
     let ok_res = discover(
         DiscoverParams {
             workspace: ws.display().to_string(),

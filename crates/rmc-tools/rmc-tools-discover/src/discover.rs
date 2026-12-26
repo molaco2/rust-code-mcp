@@ -9,7 +9,9 @@ use crate::response::{
     v2_workspace_busy_refusal_result, v2_workspace_recovery_required_result,
 };
 use rmc_runtime::defaults::automatic_embedding_backend;
-use rmc_runtime::project_paths::{ProjectPaths, resolve_embedding_backend_for_mcp};
+#[cfg(test)]
+use rmc_runtime::project_paths::resolve_embedding_backend_for_mcp;
+use rmc_runtime::project_paths::{ProjectPaths, resolve_embedding_backend_with_registry};
 use rmc_runtime::readiness::{
     ReadinessEvidence, SessionEvidence, SessionSource, SnapshotRead, VerifiedSnapshotProbe,
 };
@@ -212,8 +214,7 @@ async fn discover_session(
     let requested_profile = request_embedding_profile(&request);
     let resolved_profile = if request_reads_vectors(&request) || requested_profile.is_some() {
         Some(
-            resolve_embedding_backend_for_mcp(requested_profile.as_deref(), &dir_path)
-                .map_err(|msg| embedding_profile_error(requested_profile.as_deref(), &msg))?
+            resolve_discover_backend(runtime, requested_profile.as_deref())?
                 .profile
                 .name()
                 .to_string(),
@@ -410,8 +411,7 @@ impl DiscoverRead {
         let observe_bm25 = wants_bm25 || force_readiness;
         let assess_embeddings = request_needs_embedding_readiness(&request) || force_readiness;
         let embedding_profile = request_embedding_profile(&request);
-        let backend = resolve_embedding_backend_for_mcp(embedding_profile.as_deref(), &dir_path)
-            .map_err(|msg| embedding_profile_error(embedding_profile.as_deref(), &msg))?;
+        let backend = resolve_discover_backend(runtime, embedding_profile.as_deref())?;
         let paths = ProjectPaths::from_workspace(guard.workspace_root(), &backend);
         let evidence = ReadinessEvidence::observe_with_probe(
             runtime,
@@ -450,8 +450,9 @@ impl DiscoverRead {
             read.ensure_bm25_observed(runtime, &paths)
                 .map_err(v2_internal_error("workspace_graph_store"))?;
             let full_readiness = read.assess(&backend);
+            let reg = runtime.profile_registry();
             let mut readiness_view =
-                discover_readiness(&full_readiness, &paths, &backend, &directory);
+                discover_readiness(&full_readiness, &paths, &backend, &directory, reg);
             let mut response = empty_response(request_kind, directory, page);
             response
                 .diagnostics
@@ -662,8 +663,14 @@ impl DiscoverRead {
                 full_readiness = read.assess(&backend);
                 &full_readiness
             };
-            let mut readiness_view =
-                discover_readiness(readiness_for_view, &paths, &backend, &response.directory);
+            let reg = runtime.profile_registry();
+            let mut readiness_view = discover_readiness(
+                readiness_for_view,
+                &paths,
+                &backend,
+                &response.directory,
+                reg,
+            );
             deduplicate_readiness_setup_actions(&mut readiness_view, &response.diagnostics);
             suppress_default_embedding_nudge(&mut readiness_view, embedding_profile.is_some());
             response.readiness = Some(readiness_view);
@@ -772,32 +779,39 @@ fn request_embedding_profile(request: &DiscoverRequest) -> Option<String> {
     }
 }
 
+fn resolve_discover_backend(
+    runtime: &rmc_runtime::RuntimeState,
+    profile: Option<&str>,
+) -> Result<rmc_engine_embeddings::EmbeddingBackend, McpError> {
+    let registry = runtime.profile_registry();
+    resolve_embedding_backend_with_registry(registry, profile)
+        .map_err(|msg| embedding_profile_error(profile, registry, &msg))
+}
+
 /// The refusal of an embedding profile that cannot be resolved (on-point slice 6a, defect
 /// `08 I-16`): it names `request.params.embedding_profile` and the profiles it accepts.
-fn embedding_profile_error(profile: Option<&str>, message: &str) -> McpError {
-    let accepted = message
-        .split_once("expected one of: ")
-        .map(|(_, list)| {
-            list.split(',')
-                .map(|name| name.trim().trim_end_matches('.').to_owned())
-                .filter(|name| !name.is_empty())
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+fn embedding_profile_error(
+    profile: Option<&str>,
+    registry: &rmc_runtime::ProfileRegistry,
+    message: &str,
+) -> McpError {
+    let accepted: Vec<String> = registry
+        .accepted_names()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     let mut error = rmc_tools_common::wire_errors::request_error(
         "unknown_value",
         "request.params.embedding_profile",
     )
     .accepted(accepted);
-    // On-point slice 6b (defect `08 I-16`, the profile half): the accepted names are the built-in
-    // profiles; a workspace `embedding_profiles.toml` is not read, and the error says so.
-    const BUILT_IN_ONLY: &str = "the accepted names are the built-in profiles; a workspace embedding_profiles.toml is not read";
+    const HOST_CONFIG_HINT: &str = "accepted names are the built-in profiles plus any host-configured custom profiles (--embedding-profiles, RMC_EMBEDDING_PROFILES, or ~/.config/rust-code-mcp/embedding_profiles.toml); a workspace embedding_profiles.toml is not read";
     if let Some(profile) = profile {
         error = error
             .value(profile.to_owned())
-            .detail(BUILT_IN_ONLY.to_owned());
+            .detail(HOST_CONFIG_HINT.to_owned());
     } else {
-        error = error.detail(format!("{message}; {BUILT_IN_ONLY}"));
+        error = error.detail(format!("{message}; {HOST_CONFIG_HINT}"));
     }
     error.into_error()
 }

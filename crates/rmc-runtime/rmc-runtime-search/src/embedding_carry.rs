@@ -11,7 +11,7 @@
 
 use std::collections::BTreeSet;
 
-use rmc_engine_embeddings::EmbeddingBackend;
+use rmc_engine_embeddings::{EmbeddingBackend, ProfileRegistry};
 use rmc_graph_model::{NodeId, NodeKind};
 use rmc_graph_similarity::prepare_embeddings_for;
 use rmc_graph_store::OpenedSnapshot;
@@ -20,7 +20,8 @@ use serde::Serialize;
 /// What one carry pass did for one embedder of a new snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EmbeddingCarryReport {
-    /// The built-in profile of the embedder, when one has its identity.
+    /// The built-in or configured profile of the embedder, when one has its
+    /// identity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub embedding_profile: Option<String>,
     /// The embedder identity, as a response shows it.
@@ -45,12 +46,15 @@ pub fn stored_embedder_versions(snap: &OpenedSnapshot) -> anyhow::Result<BTreeSe
     snap.read_txn()?.embedding_versions()
 }
 
-/// Carry the vectors of each embedder in `embedder_versions` into the cache of `snap`. An embedder
-/// whose identity no built-in profile can render, or whose carry fails, is left out of the report.
-/// `cancelled` is checked between embedders, so a shutdown does not wait for the rest.
+/// Carry the vectors of each embedder in `embedder_versions` into the cache of
+/// `snap`, naming stored embedders through `registry`. An embedder whose
+/// identity cannot be rendered, or whose carry fails, is left out of the
+/// report. `cancelled` is checked between embedders, so a shutdown does not
+/// wait for the rest.
 pub fn carry_embeddings_forward(
     snap: &OpenedSnapshot,
     embedder_versions: &BTreeSet<String>,
+    registry: &ProfileRegistry,
     cancelled: &dyn Fn() -> bool,
 ) -> Vec<EmbeddingCarryReport> {
     if embedder_versions.is_empty() {
@@ -83,7 +87,7 @@ pub fn carry_embeddings_forward(
                     .collect::<BTreeSet<_>>()
                     .len() as u64;
                 reports.push(EmbeddingCarryReport {
-                    embedding_profile: built_in_profile_of(&backend, version),
+                    embedding_profile: registry.name_for_identity(version).map(str::to_owned),
                     embedder_version: backend.display_identity(),
                     total_units: total,
                     cached_units: total.saturating_sub(carried + missing),
@@ -104,8 +108,8 @@ pub fn carry_embeddings_forward(
     reports
 }
 
-/// The item nodes that an embedding warm-up renders: items with a file and a span (the set of
-/// `workspace(action="prepare", embed_items=true)`).
+/// The item nodes that an embedding warm-up renders: items with a file and a
+/// span (the set of `workspace(action="prepare", embed_items=true)`).
 fn embeddable_item_ids(snap: &OpenedSnapshot) -> anyhow::Result<Vec<NodeId>> {
     let rtxn = snap.read_txn()?;
     let mut ids = Vec::new();
@@ -116,15 +120,6 @@ fn embeddable_item_ids(snap: &OpenedSnapshot) -> anyhow::Result<Vec<NodeId>> {
         }
     }
     Ok(ids)
-}
-
-/// The built-in profile name of `backend` when its identity is exactly `version`.
-fn built_in_profile_of(backend: &EmbeddingBackend, version: &str) -> Option<String> {
-    let name = backend.profile.name();
-    EmbeddingBackend::from_profile_name(name)
-        .ok()
-        .filter(|built_in| built_in.identity() == version)
-        .map(|_| name.to_string())
 }
 
 // rmc-boundary: test-tooling

@@ -1,4 +1,3 @@
-
 use super::*;
 use rmc_engine_embedding_types::EmbeddingProfile;
 
@@ -7,6 +6,17 @@ fn estimate_counter(max_len: usize) -> EmbeddingTokenCounter {
         inner: TokenCounterInner::Cl100kStyleEstimate,
         max_len,
     }
+}
+
+fn remote_backend(model_id: &str, max_len: usize) -> EmbeddingBackend {
+    let mut profile = EmbeddingProfile::parse("local-cpu-small").unwrap();
+    profile.name = std::sync::Arc::from("custom-remote");
+    profile.runtime = rmc_engine_embedding_types::EmbeddingRuntime::OpenRouter;
+    profile.model_id = std::sync::Arc::from(model_id);
+    profile.tokenizer_model_id = None;
+    profile.max_len = max_len;
+    profile.local_loader = None;
+    EmbeddingBackend::from_profile(profile)
 }
 
 #[test]
@@ -36,7 +46,7 @@ fn caps_lengths_at_backend_max_len() {
 
 #[test]
 fn openrouter_text_embedding_3_large_uses_local_estimate_without_hf() {
-    let backend = EmbeddingBackend::from_profile_name("openrouter-text-embedding-3-large").unwrap();
+    let backend = remote_backend("openai/text-embedding-3-large", 8191);
     assert_eq!(backend.tokenizer_model_id_opt(), None);
 
     let counter = EmbeddingTokenCounter::from_backend(&backend)
@@ -93,50 +103,20 @@ fn cl100k_style_batch_and_cap_for_remote_limits() {
 
 #[test]
 fn profile_without_tokenizer_and_not_openai_refuses_hf_fallback() {
-    let profile = EmbeddingProfile {
-        name: std::sync::Arc::from("dynamic-openrouter-unknown"),
-        runtime: rmc_engine_embedding_types::EmbeddingRuntime::OpenRouter,
-        model_id: std::sync::Arc::from("vendor/unknown-embedding"),
-        tokenizer_model_id: None,
-        dim: 768,
-        max_len: 512,
-        query_policy: rmc_engine_embedding_types::QueryPolicy::None,
-        overlap_thresholds: None,
-        chunk_target_tokens: 384,
-        chunk_hard_max_tokens: 512,
-        local_loader: None,
-    };
-    let backend = EmbeddingBackend::from_profile(profile);
-    let err = match EmbeddingTokenCounter::from_backend(&backend) {
+    let backend = remote_backend("vendor/unknown-embedding", 512);
+    let text = match EmbeddingTokenCounter::from_backend(&backend) {
         Ok(_) => panic!("expected error when model id is not OpenAI and tokenizer is unset"),
-        Err(e) => e,
+        Err(err) => err.to_string(),
     };
-    let text = err.to_string();
-    assert!(text.contains("no tokenizer_model_id"));
-    assert!(text.contains("refusing to treat model id"));
+    assert!(text.contains("no tokenizer_model_id") && text.contains("refusing to treat model id"));
 }
 
 #[test]
 fn openai_model_id_prefix_selects_local_estimate() {
-    let profile = EmbeddingProfile {
-        name: std::sync::Arc::from("openrouter-text-embedding-3-small"),
-        runtime: rmc_engine_embedding_types::EmbeddingRuntime::OpenRouter,
-        model_id: std::sync::Arc::from("openai/text-embedding-3-small"),
-        tokenizer_model_id: None,
-        dim: 1536,
-        max_len: 8191,
-        query_policy: rmc_engine_embedding_types::QueryPolicy::InputType {
-            document: std::sync::Arc::from("search_document"),
-            query: std::sync::Arc::from("search_query"),
-        },
-        overlap_thresholds: None,
-        chunk_target_tokens: 768,
-        chunk_hard_max_tokens: 1024,
-        local_loader: None,
-    };
-    let backend = EmbeddingBackend::from_profile(profile);
-    let counter = EmbeddingTokenCounter::from_backend(&backend).unwrap();
-    assert!(counter.is_local_estimate());
+    for model_id in ["openai/text-embedding-3-small", "text-embedding-3-small"] {
+        let counter = EmbeddingTokenCounter::from_backend(&remote_backend(model_id, 8191)).unwrap();
+        assert!(counter.is_local_estimate(), "{model_id}");
+    }
 }
 
 #[test]

@@ -7,9 +7,12 @@ use serde::Serialize;
 pub(crate) struct EmbeddingRequest<'a> {
     pub(crate) model: &'a str,
     pub(crate) input: &'a [String],
-    pub(crate) encoding_format: &'a str,
-    pub(crate) dimensions: usize,
-    pub(crate) input_type: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) encoding_format: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) dimensions: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) input_type: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) provider: Option<&'a OpenRouterProviderPreferences>,
 }

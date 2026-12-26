@@ -2,6 +2,7 @@
 use super::*;
 use crate::discover::test_support::*;
 use crate::discover::*;
+use rmc_tools_test_support::on_point_fixture::{VOYAGE_PROFILE, test_profile_backend};
 use std::path::Path;
 
 #[test]
@@ -257,6 +258,7 @@ fn a_scan_that_can_miss_rows_never_gives_empty() {
 
 #[test]
 fn discover_readiness_names_active_embedding_profile() {
+    let reg = ProfileRegistry::default();
     let backend = EmbeddingBackend::from_profile_name("local-cpu-small")
         .expect("local-cpu-small profile resolves");
     let readiness = rmc_runtime::readiness::Readiness {
@@ -269,7 +271,7 @@ fn discover_readiness_names_active_embedding_profile() {
         diagnostics: Vec::new(),
     };
     let paths = ProjectPaths::from_directory(Path::new("/tmp/ws"), &backend);
-    let report = discover_readiness(&readiness, &paths, &backend, "/tmp/ws");
+    let report = discover_readiness(&readiness, &paths, &backend, "/tmp/ws", &reg);
     assert_eq!(report.active_embedding_profile, "local-cpu-small");
     assert_eq!(
         report.item_embeddings.profile.as_deref(),
@@ -281,9 +283,8 @@ fn discover_readiness_names_active_embedding_profile() {
     assert!(report.other_item_embeddings.is_empty());
 
     // A request with another profile names the server default.
-    let voyage = EmbeddingBackend::from_profile_name("openrouter-voyage-code-4")
-        .expect("voyage profile resolves");
-    let report = discover_readiness(&readiness, &paths, &voyage, "/tmp/ws");
+    let voyage = test_profile_backend(VOYAGE_PROFILE);
+    let report = discover_readiness(&readiness, &paths, &voyage, "/tmp/ws", &reg);
     assert_eq!(report.active_embedding_profile, "openrouter-voyage-code-4");
     assert_eq!(
         report.default_embedding_profile.as_deref(),
@@ -295,8 +296,7 @@ fn discover_readiness_names_active_embedding_profile() {
 /// its profile, counts, state, and the build request that completes it.
 #[test]
 fn another_stored_embedder_gives_its_own_readiness() {
-    let voyage = EmbeddingBackend::from_profile_name("openrouter-voyage-code-4")
-        .expect("voyage profile resolves");
+    let voyage = test_profile_backend(VOYAGE_PROFILE);
     let stored = |item_counts| rmc_runtime::readiness::StoredEmbedderCoverage {
         embedder_version: voyage.identity(),
         profile: Some("openrouter-voyage-code-4".to_string()),
@@ -366,7 +366,8 @@ fn the_final_response_gives_each_score_and_the_fingerprint_once() {
         vec![repeated, different],
         Vec::new(),
     );
-    let mut report = discover_readiness(&readiness, &paths, &backend, "/tmp/ws");
+    let reg = ProfileRegistry::default();
+    let mut report = discover_readiness(&readiness, &paths, &backend, "/tmp/ws", &reg);
     report.hypergraph.fingerprint = Some("39a20f34".to_string());
     response.readiness = Some(report);
     finalize_response(&mut response, std::time::Instant::now());
@@ -744,7 +745,8 @@ fn knn_6_1_readiness_omitted_for_non_empty_stale_and_deduplicates_setup_actions(
     let mut empty = empty_response("by_content", "/tmp/ws".to_string(), first_page());
     empty.diagnostics = diag;
     assert!(response_needs_readiness(&empty));
-    let mut report = discover_readiness(&readiness, &paths, &backend, "/tmp/ws");
+    let reg = ProfileRegistry::default();
+    let mut report = discover_readiness(&readiness, &paths, &backend, "/tmp/ws", &reg);
     assert!(report.hypergraph.setup_action.is_some());
     assert!(report.item_embeddings.setup_action.is_some());
     deduplicate_readiness_setup_actions(&mut report, &empty.diagnostics);
@@ -832,7 +834,13 @@ fn issue_06_suppress_default_embedding_nudge_respects_explicit_and_other_ready()
             bm25_state: rmc_runtime::readiness::Bm25State::Fresh,
             diagnostics: Vec::new(),
         };
-        let mut report = discover_readiness(&readiness, &paths, &backend, "/tmp/ws");
+        let mut report = discover_readiness(
+            &readiness,
+            &paths,
+            &backend,
+            "/tmp/ws",
+            &ProfileRegistry::default(),
+        );
         if let Some(state) = other_state {
             report.other_item_embeddings.push(IndexStatus {
                 state,

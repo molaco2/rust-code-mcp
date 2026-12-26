@@ -9,8 +9,6 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
-
 use rmc_config::config::{EnforcementConfig, QualityLimits};
 #[cfg(feature = "rust-edit")]
 use rmc_edit_driver::EditError;
@@ -22,6 +20,7 @@ use rmc_graph_build::build_and_persist;
 use rmc_graph_store::{GraphStoreRoot, WorkspaceGraphStore};
 use rmc_indexing::indexing::EditionSource;
 use rmc_workspace_fs::{ArtifactFs, ArtifactRoot, RootIdentity, RootKind, WorkspaceFs};
+use serde::Serialize;
 
 use crate::{
     BuildInputPolicy, EditSessionRegistry, ReadFreshness, SearchRuntimeCache,
@@ -61,7 +60,13 @@ pub use freshness::{
 };
 #[cfg(feature = "rust-edit")]
 pub use recovery::{RecoveryOutcome, RecoverySourceState, WorkspaceRecoveryReport};
+pub use rmc_config::embedding_profiles::{
+    EMBEDDING_PROFILES_ENV, load_host_embedding_profiles, parse_embedding_profiles_toml,
+};
+#[cfg(all(test, feature = "rust-edit"))]
+use rmc_edit_driver::EditVerb;
 pub use rmc_graph_store::WorkspaceRecoveryRequired;
+pub use rmc_runtime_context::project_paths::ProfileRegistry;
 pub use rmc_runtime_search::embedding_carry::EmbeddingCarryReport;
 
 #[cfg(test)]
@@ -72,8 +77,6 @@ use crate::automatic_embedding_backend;
 use crate::edit_plan::{
     ActEdit, DomainFreshness, FreshnessReport, GateVerdict, PlanToken, diff_summary,
 };
-#[cfg(all(test, feature = "rust-edit"))]
-use rmc_edit_driver::EditVerb;
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, Serialize, schemars::JsonSchema,
@@ -355,6 +358,7 @@ pub struct RuntimeState {
     pub(crate) background_sync_enabled: Arc<AtomicBool>,
     pub(crate) background_sync_running: Arc<AtomicBool>,
     build_input_policy: Arc<BuildInputPolicy>,
+    profile_registry: Arc<ProfileRegistry>,
     workspace_build_options: Arc<Mutex<HashMap<RootIdentity, BuildOptions>>>,
     workspace_recovery: Arc<Mutex<HashMap<RootIdentity, WorkspaceRecovery>>>,
     auto_build_failures: Arc<Mutex<HashMap<RootIdentity, AutoBuildFailure>>>,
@@ -687,6 +691,7 @@ impl RuntimeState {
             background_sync_enabled: Arc::new(AtomicBool::new(false)),
             background_sync_running: Arc::new(AtomicBool::new(false)),
             build_input_policy,
+            profile_registry: Arc::new(ProfileRegistry::default()),
             workspace_build_options: Arc::new(Mutex::new(HashMap::new())),
             workspace_recovery: Arc::new(Mutex::new(HashMap::new())),
             auto_build_failures: Arc::new(Mutex::new(HashMap::new())),
@@ -720,6 +725,20 @@ impl RuntimeState {
             artifact_root,
             build_input_policy,
         )
+    }
+
+    /// Attach a host-loaded [`ProfileRegistry`] to this runtime state.
+    #[must_use]
+    pub fn with_profile_registry(mut self, profile_registry: Arc<ProfileRegistry>) -> Self {
+        self.profile_registry = profile_registry;
+        self
+    }
+
+    /// Active host embedding profile registry (built-in locals plus host custom
+    /// profiles).
+    #[must_use]
+    pub fn profile_registry(&self) -> &ProfileRegistry {
+        &self.profile_registry
     }
 
     pub fn artifact_root(&self) -> &ArtifactFs {

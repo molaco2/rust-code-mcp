@@ -27,8 +27,8 @@ fn build_codemap_params_schema_documents_format_and_embedding_profiles() {
         "format",
         "include_tests",
         "local-cpu-small",
-        "openrouter-qwen3-8b",
-        "openrouter-text-embedding-3-large",
+        "local-gpu-small",
+        "host-configured",
     ] {
         assert!(schema.contains(needle), "missing {needle} in {schema}");
     }

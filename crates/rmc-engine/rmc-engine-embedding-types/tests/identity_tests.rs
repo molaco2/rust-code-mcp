@@ -3,6 +3,7 @@ use super::*;
 fn identity_with_reserved_strings() -> EmbeddingIdentity {
     EmbeddingIdentity {
         runtime: EmbeddingRuntime::OpenRouter,
+        endpoint: None,
         model_id: "provider/model:with=reserved; chars\nnext".to_string(),
         dim: 1024,
         max_len: 4096,
@@ -53,16 +54,18 @@ fn decode_is_order_independent() {
 
 #[test]
 fn decode_rejects_malformed_input() {
-    assert!(EmbeddingIdentity::decode("").is_err());
-    assert!(EmbeddingIdentity::decode("bad;v=2").is_err());
-    assert!(EmbeddingIdentity::decode("emb;v=2;rt=openrouter").is_err());
-    assert!(
-        EmbeddingIdentity::decode("emb;v=2;rt=openrouter;model=a;dim=1;max=2;query=%ZZ").is_err()
-    );
-    assert!(
-        EmbeddingIdentity::decode("emb;v=2;rt=openrouter;model=a;dim=1;max=2;query=a;query=b")
-            .is_err()
-    );
+    for bad in [
+        "",
+        "bad;v=2",
+        "emb;v=2;rt=openrouter",
+        "emb;v=2;rt=openrouter;model=a;dim=1;max=2;query=%ZZ",
+        "emb;v=2;rt=openrouter;model=a;dim=1;max=2;query=a;query=b",
+        "emb;v=2;rt=openai-compat;model=m;dim=8;max=64;query=none",
+        "emb;v=2;rt=openai-compat;endpoint=;model=m;dim=8;max=64;query=none",
+        "emb;v=2;rt=openrouter;endpoint=https%3A%2F%2Fa.b;model=m;dim=8;max=64;query=none",
+    ] {
+        assert!(EmbeddingIdentity::decode(bad).is_err(), "{bad}");
+    }
 }
 
 #[test]
@@ -76,6 +79,7 @@ fn decode_rejects_unknown_schema_versions() {
 fn display_keeps_one_encoding_layer_and_encode_keeps_the_stored_key() {
     let identity = EmbeddingIdentity {
         runtime: EmbeddingRuntime::LocalFastembedOnnxCpu,
+        endpoint: None,
         model_id: "Qdrant/bge-small-en-v1.5-onnx-Q".to_string(),
         dim: 384,
         max_len: 512,
@@ -91,4 +95,18 @@ fn display_keeps_one_encoding_layer_and_encode_keeps_the_stored_key() {
         "emb;v=2;rt=local-fastembed-onnx-cpu;model=Qdrant/bge-small-en-v1.5-onnx-Q;dim=384;max=512;query=prefix:Represent%20this%20sentence%3A%20"
     );
     assert!(!display.contains("%25"));
+}
+
+#[test]
+fn round_trips_openai_compat_endpoint_identity() {
+    let mut id = identity_with_reserved_strings();
+    assert!(!id.encode().contains(";endpoint="));
+    id.runtime = EmbeddingRuntime::OpenAiCompatible;
+    id.endpoint = Some("http://127.0.0.1:9/v1".to_string());
+    let enc = id.encode();
+    assert!(enc.contains(";endpoint=http%3A%2F%2F127.0.0.1%3A9%2Fv1;"));
+    assert!(id.display().contains(";endpoint=http://127.0.0.1:9/v1;"));
+    assert_eq!(EmbeddingIdentity::decode(&enc).unwrap(), id);
+    id.endpoint = Some("https://api.openai.com/v1".to_string());
+    assert_ne!(id.encode(), enc);
 }

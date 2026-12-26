@@ -8,7 +8,7 @@ use tokio::task::JoinHandle;
 
 use crate::ArtifactRoot;
 use crate::state::{
-    BackgroundShutdownReport, RuntimeClearRequest, RuntimeClearScope, RuntimeState,
+    BackgroundShutdownReport, ProfileRegistry, RuntimeClearRequest, RuntimeClearScope, RuntimeState,
 };
 use crate::sync::SyncManager;
 
@@ -55,6 +55,13 @@ impl ServerRuntime {
             shutdown_tx,
             tasks: Mutex::new(Vec::new()),
         })
+    }
+
+    /// Attach a host-loaded [`ProfileRegistry`] to this server runtime.
+    #[must_use]
+    pub fn with_profile_registry(mut self, profile_registry: Arc<ProfileRegistry>) -> Self {
+        self.state = self.state.with_profile_registry(profile_registry);
+        self
     }
 
     pub fn state(&self) -> RuntimeState {
